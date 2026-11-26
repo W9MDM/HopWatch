@@ -3,6 +3,8 @@
   "version": "0.2.94",
   "private": true,
   "type": "module",
+  "license": "GPL-3.0-only",
+  "author": "W9MDM",
   "description": "Meshtastic MQTT network observatory (Phase 1: ingest + storage + direct-heard + packet browser)",
   "scripts": {
     "setup": "node scripts/setup.mjs",
