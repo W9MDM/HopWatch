@@ -1,0 +1,162 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import maplibregl from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
+import { DARK_TILES, DARK_ATTRIB } from "../lib/mapicons.ts";
+import { cn } from "../lib/cn.ts";
+import type { MeshCoreSite } from "../lib/meshcore-sites.ts";
+
+// Candidate-site marker color. Deliberately indigo, not the gold/amber HopWatch uses for
+// Meshtastic coverage, so a glance tells you this is the MeshCore "maybe" layer.
+const MARKER = "#7c6cf0";
+
+const esc = (s: string) => s.replace(/[&<>]/g, (c) => (c === "&" ? "&amp;" : c === "<" ? "&lt;" : "&gt;"));
+
+export function MeshCoreMaybeMap({ sites, tile }: {
+  sites: MeshCoreSite[];
+  tile: { url: string; attribution: string; darkUrl?: string; darkAttribution?: string };
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const markersRef = useRef<Map<number, maplibregl.Marker>>(new Map());
+  const loadedRef = useRef(false);
+  const [dark, setDark] = useState(true);
+  const [query, setQuery] = useState("");
+  const [activeId, setActiveId] = useState<number | null>(null);
+
+  useEffect(() => {
+    try { if (localStorage.getItem("hopwatch_map_dark") === "0") setDark(false); } catch { /* ignore */ }
+  }, []);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return sites;
+    return sites.filter((s) => s.city.toLowerCase().includes(q) || s.county.toLowerCase().includes(q));
+  }, [sites, query]);
+
+  // Highlight a site: scale its marker up, open only its popup, and (optionally) fly to it.
+  const select = useCallback((id: number, fly: boolean) => {
+    setActiveId(id);
+    const site = sites.find((s) => s.id === id) ?? null;
+    markersRef.current.forEach((m, mid) => {
+      const inner = m.getElement().firstElementChild as HTMLElement | null;
+      if (inner) inner.style.transform = mid === id ? "scale(1.45)" : "scale(1)";
+      const p = m.getPopup();
+      if (p) {
+        const open = p.isOpen();
+        if (mid === id && !open) m.togglePopup();
+        else if (mid !== id && open) m.togglePopup();
+      }
+    });
+    if (fly && site && mapRef.current && loadedRef.current) {
+      mapRef.current.flyTo({ center: [site.lon, site.lat], zoom: 11, duration: 1100 });
+    }
+  }, [sites]);
+
+  // Build (and rebuild on dark toggle) the map, markers, and popups. Mirrors the other HopWatch
+  // maps: raster base from the configured tile provider, keyless fallback if settings are missing.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const base = dark
+      ? { url: tile.darkUrl ?? DARK_TILES, attribution: tile.darkAttribution ?? DARK_ATTRIB }
+      : { url: tile.url, attribution: tile.attribution };
+    const popBg = dark ? "#141412" : "#ffffff";
+    const popText = dark ? "#f2f1ed" : "#0b0b0a";
+    const popFaint = dark ? "#8a8a84" : "#6f6e67";
+    const ring = dark ? "rgba(11,11,10,.85)" : "rgba(255,255,255,.9)";
+
+    const map = new maplibregl.Map({
+      container: el,
+      style: { version: 8, sources: { base: { type: "raster", tiles: [base.url], tileSize: 256, attribution: base.attribution } }, layers: [{ id: "base", type: "raster", source: "base" }] },
+      center: [-86.25, 41.1],
+      zoom: 6.5,
+      attributionControl: { compact: true },
+    });
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+    mapRef.current = map;
+    const markers = new Map<number, maplibregl.Marker>();
+    markersRef.current = markers;
+
+    map.on("load", () => {
+      loadedRef.current = true;
+      const bounds = new maplibregl.LngLatBounds();
+      for (const s of sites) {
+        bounds.extend([s.lon, s.lat]);
+        const wrap = document.createElement("div");
+        wrap.style.cursor = "pointer";
+        const dot = document.createElement("div");
+        dot.style.cssText = `width:13px;height:13px;border-radius:9999px;background:${MARKER};box-shadow:0 0 0 3px ${ring},0 1px 5px rgba(0,0,0,.5);transition:transform .15s ease;`;
+        wrap.appendChild(dot);
+        const html =
+          `<div style="font:12px 'Segoe UI',system-ui;min-width:150px;background:${popBg};color:${popText};` +
+          `border:1px solid ${MARKER};border-radius:8px;padding:8px 10px;box-shadow:0 4px 14px rgba(0,0,0,.5)">` +
+          `<div style="font-weight:700;font-size:11px;letter-spacing:.06em;color:${MARKER}">CANDIDATE SITE</div>` +
+          `<div style="font-weight:700;margin-top:1px">${esc(s.city)}</div>` +
+          `<div style="color:${popFaint};margin-top:2px">${esc(s.county)} County</div>` +
+          `<div style="color:${popFaint};margin-top:3px;font-variant-numeric:tabular-nums">${s.lat.toFixed(4)}, ${s.lon.toFixed(4)}</div>` +
+          `</div>`;
+        const popup = new maplibregl.Popup({ closeButton: false, offset: 12, className: "hw-popup" }).setHTML(html);
+        const marker = new maplibregl.Marker({ element: wrap, anchor: "center" }).setLngLat([s.lon, s.lat]).setPopup(popup).addTo(map);
+        wrap.addEventListener("click", (e) => { e.stopPropagation(); select(s.id, true); });
+        markers.set(s.id, marker);
+      }
+      if (sites.length) map.fitBounds(bounds, { padding: 56, maxZoom: 10, duration: 0 });
+    });
+
+    return () => { loadedRef.current = false; map.remove(); mapRef.current = null; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dark]);
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <input
+          type="text"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search city or county..."
+          className="h-9 w-full max-w-xs rounded-md border border-line bg-raised px-3 text-[13px] text-ink focus:border-accent focus:outline-none"
+        />
+        <span className="text-[13px] text-ink-faint tabular-nums">{filtered.length} of {sites.length} sites</span>
+        <label className="ml-auto flex items-center gap-2 text-[13px] text-ink">
+          <input
+            type="checkbox"
+            checked={dark}
+            onChange={(e) => { setDark(e.target.checked); try { localStorage.setItem("hopwatch_map_dark", e.target.checked ? "1" : "0"); } catch { /* ignore */ } }}
+          /> Dark
+        </label>
+      </div>
+
+      <div className="flex flex-col gap-3 md:flex-row" style={{ height: 560 }}>
+        <div className="w-full shrink-0 overflow-y-auto rounded-lg border border-line md:w-80">
+          {filtered.length === 0 ? (
+            <div className="p-4 text-[13px] text-ink-faint">No matching sites.</div>
+          ) : (
+            <ul className="divide-y divide-line">
+              {filtered.map((s) => (
+                <li key={s.id}>
+                  <button
+                    onClick={() => select(s.id, true)}
+                    className={cn(
+                      "flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition-colors",
+                      activeId === s.id ? "bg-raised" : "hover:bg-raised/60",
+                    )}
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate text-[13px] font-semibold text-ink">{s.city}</span>
+                      <span className="block truncate text-[12px] text-ink-faint">{s.county} County</span>
+                    </span>
+                    <span className="shrink-0 font-mono text-[11px] text-ink-faint tabular-nums">{s.lat.toFixed(2)}, {s.lon.toFixed(2)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <div ref={ref} className="h-full min-h-[360px] w-full flex-1 overflow-hidden rounded-lg border border-line" />
+      </div>
+    </div>
+  );
+}
