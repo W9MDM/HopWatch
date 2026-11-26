@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { formatNodeId } from "../meshtastic/types.ts";
-import { buildNodeElement, DARK_TILES, DARK_ATTRIB, estColor, NODE_TYPES, matchesNodeType, matchesModel, modelOptions, readModelParam, writeModelParam } from "../lib/mapicons.ts";
+import { buildNodeElement, DARK_TILES, DARK_ATTRIB, estColor, NODE_TYPES, matchesNodeType, matchesModel, modelOptions, readModelParam, writeModelParam, storedStepIndex } from "../lib/mapicons.ts";
 import { circlePolygon } from "../lib/geo.ts";
 import { MapLegend } from "./MapLegend.tsx";
 import { MapLayersPanel, AGE_STEPS, withinAge, ageStepForMinutes, NEW_STEPS, isNewWithin, HOP_STEPS, withinHops } from "./MapLayersPanel.tsx";
@@ -161,8 +161,8 @@ export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClai
     setModel(readModelParam());
     const ni = Number(localStorage.getItem("hopwatch_map_newnodes"));
     if (Number.isInteger(ni) && ni > 0 && ni < NEW_STEPS.length) setNewIdx(ni);
-    const hi = Number(localStorage.getItem("hopwatch_map_maxhops"));
-    if (Number.isInteger(hi) && hi >= 0 && hi < HOP_STEPS.length) setHopIdx(hi);
+    const hi = storedStepIndex(localStorage.getItem("hopwatch_map_maxhops"), HOP_STEPS.length);
+    if (hi !== null) setHopIdx(hi);
   }, []);
 
   useEffect(() => {

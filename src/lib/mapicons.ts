@@ -67,6 +67,14 @@ export function modelOptions(hws: Array<string | null | undefined>): ModelOption
   if (unknown > 0) opts.push({ value: UNKNOWN_MODEL, label: `unknown model (${unknown})`, count: unknown });
   return opts;
 }
+// A slider step index saved in localStorage, or null when nothing valid is saved. A missing key
+// must NOT read as 0: Number(null) is 0, a valid index, which silently pinned every first-time
+// visitor's Max hops slider to "0" (direct-heard only) instead of its "All" default.
+export function storedStepIndex(raw: string | null, steps: number): number | null {
+  if (raw === null || raw.trim() === "") return null;
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 0 && n < steps ? n : null;
+}
 export function readModelParam(): string {
   if (typeof window === "undefined") return "";
   return new URLSearchParams(window.location.search).get("model") ?? "";

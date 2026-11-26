@@ -40,3 +40,20 @@ test("modelOptions: no unknown entry when every node reported a model", () => {
   assert.deepEqual(modelOptions(["T_DECK"]).map((o) => o.value), ["T_DECK"]);
   assert.deepEqual(modelOptions([]), []);
 });
+
+test("storedStepIndex: a missing or blank key is 'not set', never step 0", async () => {
+  const { storedStepIndex } = await import("../src/lib/mapicons.ts");
+  assert.equal(storedStepIndex(null, 9), null, "Number(null) is 0; that bug pinned Max hops to direct-only");
+  assert.equal(storedStepIndex("", 9), null);
+  assert.equal(storedStepIndex("  ", 9), null);
+});
+
+test("storedStepIndex: valid saved indexes, including 0, are kept; junk is ignored", async () => {
+  const { storedStepIndex } = await import("../src/lib/mapicons.ts");
+  assert.equal(storedStepIndex("0", 9), 0);
+  assert.equal(storedStepIndex("8", 9), 8);
+  assert.equal(storedStepIndex("9", 9), null);
+  assert.equal(storedStepIndex("-1", 9), null);
+  assert.equal(storedStepIndex("2.5", 9), null);
+  assert.equal(storedStepIndex("abc", 9), null);
+});
