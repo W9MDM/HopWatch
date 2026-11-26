@@ -37,10 +37,11 @@ export default async function MeshCoreMaybePage() {
           MeshCore (maybe)
         </h1>
         <p className="mt-1 text-[13px] text-ink-faint">
-          Candidate tower sites for a possible MeshCore backbone across the northern third of Indiana,
-          with a predicted coverage ring per site at the chosen tower height (same log-distance model as
-          the coverage map). Exploratory sketch only: these are proposed locations, not live nodes, and
-          nothing here is wired to ingest. Search the directory or click a marker for coordinates.
+          Candidate tower sites for a possible MeshCore backbone across the northern third of Indiana.
+          Toggle the layers: candidate sites, a predicted ground-coverage ring per site at the chosen
+          tower height, and terrain-checked backbone links between nearby towers (green = first Fresnel
+          zone clear over real USGS elevation, red = obstructed). Exploratory sketch only: these are
+          proposed locations, not live nodes, and nothing here is wired to ingest.
         </p>
       </div>
       <MeshCoreMaybeMap sites={MESHCORE_SITES} tile={tile} coverageParams={coverageParams} />

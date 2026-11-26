@@ -12,9 +12,14 @@ import type { MeshCoreSite } from "../lib/meshcore-sites.ts";
 // Candidate-site marker color. Deliberately indigo, not the gold/amber HopWatch uses for
 // Meshtastic coverage, so a glance tells you this is the MeshCore "maybe" layer.
 const MARKER = "#7c6cf0";
+const LINK_GREEN = "#3f9e63"; // Fresnel-clear tower-to-tower link
+const LINK_RED = "#d92b2b";   // terrain rises into the first Fresnel zone
+const LINK_GRAY = "#8a8a84";  // no elevation profile (unknown)
 const FT_TO_M = 0.3048;
 const DEFAULT_HEIGHT_FT = 200;
 const EMPTY_FC = { type: "FeatureCollection" as const, features: [] };
+
+interface ApiLink { a: [number, number]; b: [number, number]; distance_km: number; clear: boolean; has_terrain: boolean; clearance_m: number | null }
 
 const esc = (s: string) => s.replace(/[&<>]/g, (c) => (c === "&" ? "&amp;" : c === "<" ? "&lt;" : "&gt;"));
 
@@ -26,18 +31,22 @@ export function MeshCoreMaybeMap({ sites, tile, coverageParams }: {
   const ref = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<Map<number, maplibregl.Marker>>(new Map());
-  const loadedRef = useRef(false);
   const [dark, setDark] = useState(true);
+  const [mapReady, setMapReady] = useState(false);
   const [query, setQuery] = useState("");
   const [activeId, setActiveId] = useState<number | null>(null);
   const [heightFt, setHeightFt] = useState(DEFAULT_HEIGHT_FT);
+  const [showSites, setShowSites] = useState(true);
   const [showCoverage, setShowCoverage] = useState(true);
+  const [showLinks, setShowLinks] = useState(false);
+  const [linksLoading, setLinksLoading] = useState(false);
+  const [linkStats, setLinkStats] = useState<{ clear: number; obstructed: number; unknown: number } | null>(null);
 
   useEffect(() => {
     try { if (localStorage.getItem("hopwatch_map_dark") === "0") setDark(false); } catch { /* ignore */ }
   }, []);
 
-  // Predicted coverage radius at the chosen tower height. Same for every site because they all
+  // Predicted ground-coverage radius at the chosen tower height. Same for every site because they
   // share the one height and the default EIRP, which is exactly the "call them all 200 ft" view.
   const radiusKm = useMemo(
     () => coverageRadiusKm({ heightM: Math.max(1, heightFt * FT_TO_M) }, coverageParams),
@@ -50,7 +59,6 @@ export function MeshCoreMaybeMap({ sites, tile, coverageParams }: {
     return sites.filter((s) => s.city.toLowerCase().includes(q) || s.county.toLowerCase().includes(q));
   }, [sites, query]);
 
-  // One coverage circle per candidate site at the current radius.
   const coverageFC = useCallback((rKm: number) => ({
     type: "FeatureCollection" as const,
     features: sites.map((s) => ({
@@ -74,12 +82,12 @@ export function MeshCoreMaybeMap({ sites, tile, coverageParams }: {
         else if (mid !== id && open) m.togglePopup();
       }
     });
-    if (fly && site && mapRef.current && loadedRef.current) {
+    if (fly && site && mapRef.current && mapReady) {
       mapRef.current.flyTo({ center: [site.lon, site.lat], zoom: 10, duration: 1100 });
     }
-  }, [sites]);
+  }, [sites, mapReady]);
 
-  // Build (and rebuild on dark toggle) the map, coverage layer, markers, and popups. Mirrors the
+  // Build (and rebuild on dark toggle) the map, its layer sources, markers, and popups. Mirrors the
   // other HopWatch maps: raster base from the configured provider, keyless fallback if unset.
   useEffect(() => {
     const el = ref.current;
@@ -90,8 +98,9 @@ export function MeshCoreMaybeMap({ sites, tile, coverageParams }: {
     const popBg = dark ? "#141412" : "#ffffff";
     const popText = dark ? "#f2f1ed" : "#0b0b0a";
     const popFaint = dark ? "#8a8a84" : "#6f6e67";
-    const ring = dark ? "rgba(11,11,10,.85)" : "rgba(255,255,255,.9)";
+    const ringShadow = dark ? "rgba(11,11,10,.85)" : "rgba(255,255,255,.9)";
 
+    setMapReady(false);
     const map = new maplibregl.Map({
       container: el,
       style: { version: 8, sources: { base: { type: "raster", tiles: [base.url], tileSize: 256, attribution: base.attribution } }, layers: [{ id: "base", type: "raster", source: "base" }] },
@@ -105,12 +114,14 @@ export function MeshCoreMaybeMap({ sites, tile, coverageParams }: {
     markersRef.current = markers;
 
     map.on("load", () => {
-      loadedRef.current = true;
-
-      // Coverage rings sit under the markers (markers are DOM overlays, always on top).
-      map.addSource("mcm-coverage", { type: "geojson", data: showCoverage ? coverageFC(radiusKm) : EMPTY_FC });
+      // Coverage rings and backbone links are canvas layers under the DOM markers; effects populate
+      // them from state so they survive a dark-toggle rebuild.
+      map.addSource("mcm-coverage", { type: "geojson", data: EMPTY_FC });
       map.addLayer({ id: "mcm-coverage-fill", type: "fill", source: "mcm-coverage", paint: { "fill-color": MARKER, "fill-opacity": 0.08 } });
       map.addLayer({ id: "mcm-coverage-line", type: "line", source: "mcm-coverage", paint: { "line-color": MARKER, "line-width": 1, "line-opacity": 0.4 } });
+
+      map.addSource("mcm-links", { type: "geojson", data: EMPTY_FC });
+      map.addLayer({ id: "mcm-links-line", type: "line", source: "mcm-links", layout: { "line-cap": "round" }, paint: { "line-color": ["get", "color"], "line-width": 2, "line-opacity": 0.75 } });
 
       const bounds = new maplibregl.LngLatBounds();
       for (const s of sites) {
@@ -118,7 +129,7 @@ export function MeshCoreMaybeMap({ sites, tile, coverageParams }: {
         const wrap = document.createElement("div");
         wrap.style.cursor = "pointer";
         const dot = document.createElement("div");
-        dot.style.cssText = `width:13px;height:13px;border-radius:9999px;background:${MARKER};box-shadow:0 0 0 3px ${ring},0 1px 5px rgba(0,0,0,.5);transition:transform .15s ease;`;
+        dot.style.cssText = `width:13px;height:13px;border-radius:9999px;background:${MARKER};box-shadow:0 0 0 3px ${ringShadow},0 1px 5px rgba(0,0,0,.5);transition:transform .15s ease;`;
         wrap.appendChild(dot);
         const html =
           `<div style="font:12px 'Segoe UI',system-ui;min-width:150px;background:${popBg};color:${popText};` +
@@ -134,24 +145,62 @@ export function MeshCoreMaybeMap({ sites, tile, coverageParams }: {
         markers.set(s.id, marker);
       }
       if (sites.length) map.fitBounds(bounds, { padding: 56, maxZoom: 10, duration: 0 });
+      setMapReady(true);
     });
 
-    return () => { loadedRef.current = false; map.remove(); mapRef.current = null; };
+    return () => { setMapReady(false); map.remove(); mapRef.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dark]);
 
-  // Live-update the coverage rings when the height (radius) or the toggle changes, without
-  // rebuilding the whole map.
+  // Sites layer on/off.
+  useEffect(() => {
+    if (!mapReady) return;
+    markersRef.current.forEach((m) => { m.getElement().style.display = showSites ? "" : "none"; });
+  }, [mapReady, showSites]);
+
+  // Coverage layer: redraw rings when the height (radius) or the toggle changes.
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !loadedRef.current) return;
+    if (!map || !mapReady) return;
     const src = map.getSource("mcm-coverage") as maplibregl.GeoJSONSource | undefined;
     if (src) src.setData(showCoverage ? coverageFC(radiusKm) : EMPTY_FC);
-  }, [radiusKm, showCoverage, coverageFC]);
+  }, [mapReady, radiusKm, showCoverage, coverageFC]);
+
+  // Backbone-links layer: fetch terrain LOS for the candidate pairs at the current height. Debounced
+  // so dragging the height field does not fire a request per keystroke.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+    const src = () => map.getSource("mcm-links") as maplibregl.GeoJSONSource | undefined;
+    if (!showLinks) { src()?.setData(EMPTY_FC); setLinksLoading(false); setLinkStats(null); return; }
+
+    let cancelled = false;
+    setLinksLoading(true);
+    const t = setTimeout(() => {
+      fetch(`/api/v1/mesh-core-maybe/links?height_ft=${Math.round(heightFt)}`)
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+        .then((data: { links: ApiLink[] }) => {
+          if (cancelled) return;
+          let clear = 0, obstructed = 0, unknown = 0;
+          const features = data.links.map((l) => {
+            const color = !l.has_terrain ? LINK_GRAY : l.clear ? LINK_GREEN : LINK_RED;
+            if (!l.has_terrain) unknown++; else if (l.clear) clear++; else obstructed++;
+            return { type: "Feature" as const, geometry: { type: "LineString" as const, coordinates: [l.a, l.b] }, properties: { color } };
+          });
+          src()?.setData({ type: "FeatureCollection", features });
+          setLinkStats({ clear, obstructed, unknown });
+          setLinksLoading(false);
+        })
+        .catch(() => { if (!cancelled) setLinksLoading(false); });
+    }, 350);
+    return () => { cancelled = true; clearTimeout(t); };
+  }, [mapReady, showLinks, heightFt]);
+
+  const layerBox = "flex items-center gap-1.5 text-[13px] text-ink";
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <input
           type="text"
           value={query}
@@ -159,8 +208,14 @@ export function MeshCoreMaybeMap({ sites, tile, coverageParams }: {
           placeholder="Search city or county..."
           className="h-9 w-full max-w-[14rem] rounded-md border border-line bg-raised px-3 text-[13px] text-ink focus:border-accent focus:outline-none"
         />
+        <div className="flex items-center gap-3">
+          <span className="text-[13px] text-ink-faint">Layers:</span>
+          <label className={layerBox}><input type="checkbox" checked={showSites} onChange={(e) => setShowSites(e.target.checked)} /> Sites</label>
+          <label className={layerBox}><input type="checkbox" checked={showCoverage} onChange={(e) => setShowCoverage(e.target.checked)} /> Coverage</label>
+          <label className={layerBox}><input type="checkbox" checked={showLinks} onChange={(e) => setShowLinks(e.target.checked)} /> Backbone links</label>
+        </div>
         <label className="flex items-center gap-2 text-[13px] text-ink">
-          Tower height (ft)
+          Height (ft)
           <input
             type="number"
             min={1}
@@ -169,12 +224,6 @@ export function MeshCoreMaybeMap({ sites, tile, coverageParams }: {
             className="h-9 w-20 rounded-md border border-line bg-raised px-2 text-[13px] text-ink focus:border-accent focus:outline-none"
           />
         </label>
-        <label className="flex items-center gap-2 text-[13px] text-ink">
-          <input type="checkbox" checked={showCoverage} onChange={(e) => setShowCoverage(e.target.checked)} /> Coverage
-        </label>
-        <span className="text-[13px] text-ink-faint tabular-nums">
-          ~{radiusKm.toFixed(1)} km radius &middot; {filtered.length} of {sites.length} sites
-        </span>
         <label className="ml-auto flex items-center gap-2 text-[13px] text-ink">
           <input
             type="checkbox"
@@ -182,6 +231,22 @@ export function MeshCoreMaybeMap({ sites, tile, coverageParams }: {
             onChange={(e) => { setDark(e.target.checked); try { localStorage.setItem("hopwatch_map_dark", e.target.checked ? "1" : "0"); } catch { /* ignore */ } }}
           /> Dark
         </label>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-ink-faint">
+        <span className="tabular-nums">~{radiusKm.toFixed(1)} km coverage radius at {heightFt} ft</span>
+        <span className="tabular-nums">{filtered.length} of {sites.length} sites</span>
+        {showLinks && (
+          linksLoading
+            ? <span>computing terrain links...</span>
+            : linkStats
+              ? <span>
+                  <span style={{ color: LINK_GREEN }}>{linkStats.clear} clear</span>
+                  {", "}<span style={{ color: LINK_RED }}>{linkStats.obstructed} obstructed</span>
+                  {linkStats.unknown > 0 ? <>{", "}<span style={{ color: LINK_GRAY }}>{linkStats.unknown} unknown</span></> : null}
+                </span>
+              : null
+        )}
       </div>
 
       <div className="flex flex-col gap-3 md:flex-row" style={{ height: 560 }}>
