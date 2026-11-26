@@ -4,18 +4,24 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { DARK_TILES, DARK_ATTRIB } from "../lib/mapicons.ts";
+import { circlePolygon } from "../lib/geo.ts";
+import { coverageRadiusKm, type CoverageParams } from "../lib/coverage.ts";
 import { cn } from "../lib/cn.ts";
 import type { MeshCoreSite } from "../lib/meshcore-sites.ts";
 
 // Candidate-site marker color. Deliberately indigo, not the gold/amber HopWatch uses for
 // Meshtastic coverage, so a glance tells you this is the MeshCore "maybe" layer.
 const MARKER = "#7c6cf0";
+const FT_TO_M = 0.3048;
+const DEFAULT_HEIGHT_FT = 200;
+const EMPTY_FC = { type: "FeatureCollection" as const, features: [] };
 
 const esc = (s: string) => s.replace(/[&<>]/g, (c) => (c === "&" ? "&amp;" : c === "<" ? "&lt;" : "&gt;"));
 
-export function MeshCoreMaybeMap({ sites, tile }: {
+export function MeshCoreMaybeMap({ sites, tile, coverageParams }: {
   sites: MeshCoreSite[];
   tile: { url: string; attribution: string; darkUrl?: string; darkAttribution?: string };
+  coverageParams: CoverageParams;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -24,16 +30,35 @@ export function MeshCoreMaybeMap({ sites, tile }: {
   const [dark, setDark] = useState(true);
   const [query, setQuery] = useState("");
   const [activeId, setActiveId] = useState<number | null>(null);
+  const [heightFt, setHeightFt] = useState(DEFAULT_HEIGHT_FT);
+  const [showCoverage, setShowCoverage] = useState(true);
 
   useEffect(() => {
     try { if (localStorage.getItem("hopwatch_map_dark") === "0") setDark(false); } catch { /* ignore */ }
   }, []);
+
+  // Predicted coverage radius at the chosen tower height. Same for every site because they all
+  // share the one height and the default EIRP, which is exactly the "call them all 200 ft" view.
+  const radiusKm = useMemo(
+    () => coverageRadiusKm({ heightM: Math.max(1, heightFt * FT_TO_M) }, coverageParams),
+    [heightFt, coverageParams],
+  );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return sites;
     return sites.filter((s) => s.city.toLowerCase().includes(q) || s.county.toLowerCase().includes(q));
   }, [sites, query]);
+
+  // One coverage circle per candidate site at the current radius.
+  const coverageFC = useCallback((rKm: number) => ({
+    type: "FeatureCollection" as const,
+    features: sites.map((s) => ({
+      type: "Feature" as const,
+      geometry: { type: "Polygon" as const, coordinates: [circlePolygon({ lat: s.lat, lon: s.lon }, rKm * 1000)] },
+      properties: {},
+    })),
+  }), [sites]);
 
   // Highlight a site: scale its marker up, open only its popup, and (optionally) fly to it.
   const select = useCallback((id: number, fly: boolean) => {
@@ -50,12 +75,12 @@ export function MeshCoreMaybeMap({ sites, tile }: {
       }
     });
     if (fly && site && mapRef.current && loadedRef.current) {
-      mapRef.current.flyTo({ center: [site.lon, site.lat], zoom: 11, duration: 1100 });
+      mapRef.current.flyTo({ center: [site.lon, site.lat], zoom: 10, duration: 1100 });
     }
   }, [sites]);
 
-  // Build (and rebuild on dark toggle) the map, markers, and popups. Mirrors the other HopWatch
-  // maps: raster base from the configured tile provider, keyless fallback if settings are missing.
+  // Build (and rebuild on dark toggle) the map, coverage layer, markers, and popups. Mirrors the
+  // other HopWatch maps: raster base from the configured provider, keyless fallback if unset.
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -81,6 +106,12 @@ export function MeshCoreMaybeMap({ sites, tile }: {
 
     map.on("load", () => {
       loadedRef.current = true;
+
+      // Coverage rings sit under the markers (markers are DOM overlays, always on top).
+      map.addSource("mcm-coverage", { type: "geojson", data: showCoverage ? coverageFC(radiusKm) : EMPTY_FC });
+      map.addLayer({ id: "mcm-coverage-fill", type: "fill", source: "mcm-coverage", paint: { "fill-color": MARKER, "fill-opacity": 0.08 } });
+      map.addLayer({ id: "mcm-coverage-line", type: "line", source: "mcm-coverage", paint: { "line-color": MARKER, "line-width": 1, "line-opacity": 0.4 } });
+
       const bounds = new maplibregl.LngLatBounds();
       for (const s of sites) {
         bounds.extend([s.lon, s.lat]);
@@ -109,6 +140,15 @@ export function MeshCoreMaybeMap({ sites, tile }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dark]);
 
+  // Live-update the coverage rings when the height (radius) or the toggle changes, without
+  // rebuilding the whole map.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !loadedRef.current) return;
+    const src = map.getSource("mcm-coverage") as maplibregl.GeoJSONSource | undefined;
+    if (src) src.setData(showCoverage ? coverageFC(radiusKm) : EMPTY_FC);
+  }, [radiusKm, showCoverage, coverageFC]);
+
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3">
@@ -117,9 +157,24 @@ export function MeshCoreMaybeMap({ sites, tile }: {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search city or county..."
-          className="h-9 w-full max-w-xs rounded-md border border-line bg-raised px-3 text-[13px] text-ink focus:border-accent focus:outline-none"
+          className="h-9 w-full max-w-[14rem] rounded-md border border-line bg-raised px-3 text-[13px] text-ink focus:border-accent focus:outline-none"
         />
-        <span className="text-[13px] text-ink-faint tabular-nums">{filtered.length} of {sites.length} sites</span>
+        <label className="flex items-center gap-2 text-[13px] text-ink">
+          Tower height (ft)
+          <input
+            type="number"
+            min={1}
+            value={String(heightFt)}
+            onChange={(e) => setHeightFt(Number(e.target.value))}
+            className="h-9 w-20 rounded-md border border-line bg-raised px-2 text-[13px] text-ink focus:border-accent focus:outline-none"
+          />
+        </label>
+        <label className="flex items-center gap-2 text-[13px] text-ink">
+          <input type="checkbox" checked={showCoverage} onChange={(e) => setShowCoverage(e.target.checked)} /> Coverage
+        </label>
+        <span className="text-[13px] text-ink-faint tabular-nums">
+          ~{radiusKm.toFixed(1)} km radius &middot; {filtered.length} of {sites.length} sites
+        </span>
         <label className="ml-auto flex items-center gap-2 text-[13px] text-ink">
           <input
             type="checkbox"
