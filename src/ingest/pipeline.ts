@@ -468,12 +468,22 @@ async function writeDecoded(
          VALUES (?,?,?,?,?,?)`,
         [nodeId, parsed.latitude, parsed.longitude, parsed.altitudeM, ts, packetId],
       );
+      // An admin-pinned row (source='override', migration 0067) is never overwritten. The radio's
+      // report still lands in node_position_events above and in the pin's reported_* below.
       await conn.execute(
         `INSERT INTO node_positions (node_id, latitude, longitude, altitude_m, precision_bits, source, last_updated_at)
            VALUES (?,?,?,?,?,'position',?)
-         ON DUPLICATE KEY UPDATE latitude=VALUES(latitude), longitude=VALUES(longitude),
-           altitude_m=VALUES(altitude_m), precision_bits=VALUES(precision_bits), last_updated_at=VALUES(last_updated_at)`,
+         ON DUPLICATE KEY UPDATE latitude=IF(source='override', latitude, VALUES(latitude)),
+           longitude=IF(source='override', longitude, VALUES(longitude)),
+           altitude_m=IF(source='override', altitude_m, VALUES(altitude_m)),
+           precision_bits=IF(source='override', precision_bits, VALUES(precision_bits)),
+           last_updated_at=IF(source='override', last_updated_at, VALUES(last_updated_at))`,
         [nodeId, parsed.latitude, parsed.longitude, parsed.altitudeM, parsed.precisionBits, ts],
+      );
+      await conn.execute(
+        `UPDATE node_position_override SET reported_latitude=?, reported_longitude=?, reported_altitude_m=?,
+           reported_precision=?, reported_source='position', reported_at=? WHERE node_id=?`,
+        [parsed.latitude, parsed.longitude, parsed.altitudeM, parsed.precisionBits, ts, nodeId],
       );
       await conn.execute(`UPDATE nodes SET last_position_at=? WHERE node_id=?`, [ts, nodeId]);
       break;
@@ -529,11 +539,21 @@ async function writeDecoded(
           `INSERT INTO node_positions (node_id, latitude, longitude, altitude_m, precision_bits, source, last_updated_at)
              VALUES (?,?,?,?,?,'map_report',?)
            ON DUPLICATE KEY UPDATE
-             latitude=VALUES(latitude), longitude=VALUES(longitude),
-             altitude_m=COALESCE(VALUES(altitude_m), altitude_m),
-             precision_bits=COALESCE(VALUES(precision_bits), precision_bits),
-             source=VALUES(source), last_updated_at=VALUES(last_updated_at)`,
+             latitude=IF(source='override', latitude, VALUES(latitude)),
+             longitude=IF(source='override', longitude, VALUES(longitude)),
+             altitude_m=IF(source='override', altitude_m, COALESCE(VALUES(altitude_m), altitude_m)),
+             precision_bits=IF(source='override', precision_bits, COALESCE(VALUES(precision_bits), precision_bits)),
+             last_updated_at=IF(source='override', last_updated_at, VALUES(last_updated_at)),
+             source=IF(source='override', source, VALUES(source))`,
+          // source is assigned LAST: MySQL applies these left to right, so every IF above must
+          // still see the pre-update source. An admin pin (migration 0067) is never overwritten.
           [nodeId, parsed.latitude, parsed.longitude, parsed.altitudeM, parsed.precisionBits, ts],
+        );
+        await conn.execute(
+          `UPDATE node_position_override SET reported_latitude=?, reported_longitude=?,
+             reported_altitude_m=COALESCE(?, reported_altitude_m), reported_precision=COALESCE(?, reported_precision),
+             reported_source='map_report', reported_at=? WHERE node_id=?`,
+          [parsed.latitude, parsed.longitude, parsed.altitudeM, parsed.precisionBits, ts, nodeId],
         );
       }
       break;

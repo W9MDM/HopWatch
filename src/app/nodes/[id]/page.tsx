@@ -7,6 +7,7 @@ import { NodeMiniMap } from "../../../components/NodeMiniMap.tsx";
 import { NodeEgoGraph } from "../../../components/NodeEgoGraph.tsx";
 import { NeighborGraph } from "../../../components/NeighborGraph.tsx";
 import { NodeAdminControls } from "../../../components/NodeAdminControls.tsx";
+import { getPositionOverride } from "../../../db/positionoverride.ts";
 import { pageAccess } from "../../../auth/rbac.ts";
 import { fuzzPositions, fuzzNodeCoords, fuzzDecimalsFor, stripNodePosition } from "../../../lib/fuzz.ts";
 import { haversineKm } from "../../../lib/geo.ts";
@@ -127,6 +128,9 @@ export default async function NodeDetail({ params }: { params: Promise<{ id: str
 
   const access = await pageAccess();
   const isAdmin = access.admin;
+  // Admin pin (migration 0067): only admins see who pinned it and what the radio itself reports.
+  const pinned = node.position_raw_source === "override";
+  const pin = isAdmin ? await getPositionOverride(nodeId).catch(() => null) : null;
 
   // Position privacy, applied HERE so every derived value below (the coordinate readout, the
   // mini-map, the movement track, the claim button) inherits it. This page rendered exact
@@ -244,7 +248,7 @@ export default async function NodeDetail({ params }: { params: Promise<{ id: str
 
       <ClaimNodeButton numId={nodeId} name={nodeName} lat={node.latitude ?? null} lng={node.longitude ?? null} role={node.role ?? null} />
       <NodeWatchControls nodeId={nodeId} />
-      {isAdmin && <NodeAdminControls nodeId={nodeId} muted={!!node.mute_hidden} positionIgnored={!!node.position_ignored} rfHeightM={node.rf_height_m} rfEirpDbm={node.rf_eirp_dbm} rfAntennaDbi={node.rf_antenna_dbi} />}
+      {isAdmin && <NodeAdminControls nodeId={nodeId} muted={!!node.mute_hidden} positionIgnored={!!node.position_ignored} rfHeightM={node.rf_height_m} rfEirpDbm={node.rf_eirp_dbm} rfAntennaDbi={node.rf_antenna_dbi} pin={pin ? { latitude: pin.latitude, longitude: pin.longitude, altitude_m: pin.altitude_m, note: pin.note, set_by: pin.set_by, set_at: fmtLocal(pin.set_at, zone), reported_latitude: pin.reported_latitude, reported_longitude: pin.reported_longitude, reported_source: pin.reported_source, reported_at: pin.reported_at == null ? null : fmtLocal(pin.reported_at, zone) } : null} />}
       {txEnabled && keyedChannels.length > 0 && <NodeTxActions nodeId={nodeId} channels={keyedChannels} dryRun={txDryRun} />}
 
       <div className="card">
@@ -320,6 +324,7 @@ export default async function NodeDetail({ params }: { params: Promise<{ id: str
               <span className="eyebrow-bar" />
               Location
               {mapPos.source === "estimated" && <span className="ml-1 text-[11px] font-normal text-accent-strong">estimated (non-GPS)</span>}
+              {mapPos.source === "gps" && pinned && <span className="ml-1 text-[11px] font-normal text-accent-strong">pinned by admin</span>}
               {mobile && <span className="ml-1 text-[11px] font-normal text-ink-faint">mobile: moved ~{movedKm.toFixed(1)} km</span>}
             </h2>
             <NodeMiniMap lat={mapPos.lat} lon={mapPos.lon} name={nodeName} role={node.role} isGateway={!!node.is_gateway} source={mapPos.source} confidenceRadiusM={mapPos.radius} tile={await mapTiles()} track={mobile ? trackPts : undefined} />

@@ -811,6 +811,8 @@ type NodeDetail = NodeRow & {
   // Provenance so no consumer mistakes an estimate for GPS. 'estimated' means latitude/
   // longitude above are NULL and est_latitude/est_longitude carry the inferred position.
   position_source: "gps" | "estimated" | null;
+  // node_positions.source verbatim: 'position', 'map_report', or 'override' (admin pin, migration 0067).
+  position_raw_source: string | null;
   est_latitude: number | null; est_longitude: number | null;
   confidence_radius_m: number | null; method_tier: number | null;
   possibly_mobile: number | null; estimate_computed_at: string | null;
@@ -828,7 +830,7 @@ export async function getNodeHeader(nodeId: number): Promise<{ long_name: string
 
 export async function getNode(nodeId: number): Promise<NodeDetail | null> {
   const rows = await query<NodeDetail>(
-    `SELECT n.*, p.latitude, p.longitude, p.altitude_m, p.precision_bits,
+    `SELECT n.*, p.latitude, p.longitude, p.altitude_m, p.precision_bits, p.source AS position_raw_source,
             (p.node_id IS NOT NULL) AS has_position,
             CASE WHEN p.latitude IS NOT NULL THEN 'gps'
                  WHEN e.node_id IS NOT NULL THEN 'estimated'

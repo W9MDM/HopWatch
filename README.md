@@ -90,6 +90,12 @@ Node processes; the only channel between them is the database.
   (uPlot), GPS altitude, an ego graph of directly-linked nodes, and a spoofing/fingerprint view.
   Node-listing tables (nodes, gateways, watchlist, ghosts, spammers, power, flags, scoreboard,
   mesh weather) show the short name in its own column alongside the long name.
+- **Pinned location** (admin, node page): pin a node at known coordinates (paste `lat, lon` from
+  Google Maps, optional altitude and note) when its radio reports a wrong, stale or coarse
+  position. Every map and analytic uses the pin and the Location card shows "pinned by admin".
+  Ingest never moves a pinned node, but it keeps recording the radio's own reports (position
+  history plus the latest reported fix, shown next to the pin), and **Remove pin** restores that
+  reported position. Stored in `node_position_override` (migration 0067).
 - **Node packets** (`/nodes/<id>/packets`): a tab on every node page listing the packets that node
   originated (newest first, paged), reusing the packet-browser columns, with links to open the full
   packet browser filtered to the node and to export its packets as CSV.
@@ -379,7 +385,7 @@ settings; `registry/instances` moderates received entries)), roles, users, broke
 channel-keys, mute-list, notifications, `discord-bot` (bot settings + register slash commands),
 position-estimation, analytics, `tx` (settings) + tx arm/disarm + `tx/auto-responder` +
 `tx/traceroute-settings`, `owned-import`, `discord-unlink`, `node/config` + `node/write`, and the
-per-node `nodes/:id` review / rf-profile / ignore-position mutators, `service/restart` (asks
+per-node `nodes/:id` review / rf-profile / ignore-position / position-override mutators, `service/restart` (asks
 the worker/ingest to restart via a DB request that the process acts on and systemd relaunches),
 `service/update` (asks the host's hopwatch-update timer to pull the latest code, rebuild, and
 restart all services; the request is a DB row the updater claims on its next ~1 min tick),
