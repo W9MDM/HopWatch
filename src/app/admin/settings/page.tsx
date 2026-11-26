@@ -18,6 +18,7 @@ import { PositionEstimationManager } from "../../../components/PositionEstimatio
 import { RfManager, type RfSettings, type CoverageModel } from "../../../components/RfManager.tsx";
 import { GeneralSettingsManager, type GeneralSettings } from "../../../components/GeneralSettingsManager.tsx";
 import { SitePopupManager } from "../../../components/SitePopupManager.tsx";
+import { MuteNodesManager } from "../../../components/MuteNodesManager.tsx";
 import type { PopupConfig } from "../../../lib/popupmd.ts";
 import { ConfigBackupManager } from "../../../components/ConfigBackupManager.tsx";
 import { AnalyticsManager, type AnalyticsSettings } from "../../../components/AnalyticsManager.tsx";
@@ -193,7 +194,7 @@ export default async function AdminSettingsPage() {
           { id: "general", label: "General", panel: <div className="space-y-4"><GeneralSettingsManager initial={general} /><ConfigBackupManager /></div> },
           { id: "popup", label: "Site popup", panel: <SitePopupManager initial={popup} /> },
           { id: "access", label: "Login & access", panel: <div className="space-y-4"><AuthManager initial={authInitial} /><UsersManager initial={users} currentUser={session.sub} roles={userRoles} /></div> },
-          { id: "ingest", label: "Ingest (brokers)", panel: <SettingsManager initialBrokers={brokers} initialKeys={keys} /> },
+          { id: "ingest", label: "Ingest (brokers)", panel: <div className="space-y-4"><SettingsManager initialBrokers={brokers} initialKeys={keys} /><MuteNodesManager /></div> },
           { id: "notifications", label: "Notifications", panel: <div className="space-y-4"><NotificationsManager initial={notif} /><ForwardingManager initial={forwardRules} channels={forwardChannels} /><DiscordBotManager initial={discordBot} /></div> },
           { id: "rf", label: "RF & position", panel: <div className="space-y-4"><RfManager initial={rf} coverage={coverageModel} /><PositionEstimationManager initial={posEst} /></div> },
           { id: "analytics", label: "Analytics", panel: <AnalyticsManager initial={analytics} /> },

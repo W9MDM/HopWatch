@@ -275,6 +275,12 @@ const ingest = z
   .object({
     idempotency_window_seconds: z.number().int().positive().default(300),
     brokers: z.array(broker).min(1, "at least one broker must be configured"),
+    // Node ids to drop at the ingest door. A packet from a muted node never becomes a reception,
+    // never updates nodes, never triggers an auto-responder or welcome or nudge, and never appears
+    // on the map. Filtering at ingress is stronger than a display mute (mute_list / mute_hidden)
+    // and stronger than a per-feature TX exclude: the packet is dropped before any pipeline work.
+    // Edit in /admin/settings. Empty by default; nothing is dropped.
+    mute_nodes: z.array(z.number().int().nonnegative()).default([]),
     decode: z
       .object({
         tolerate_malformed: z.boolean().default(true),

@@ -61,6 +61,9 @@ async function main(): Promise<void> {
   let window = cfg.ingest.idempotency_window_seconds;
   const dedup = new DedupCache(window * 1000);
   let tolerate = cfg.ingest.decode.tolerate_malformed;
+  // Nodes dropped at the ingest door. Refreshed in reload(); see schema.ingest.mute_nodes.
+  let muteNodes = new Set<number>();
+  let mutedDropped = 0;
   const batch = new BatchIngestor();
 
   let connectors: BrokerConnector[] = [];
@@ -133,6 +136,9 @@ async function main(): Promise<void> {
         // once, while repeat deliveries of the same format still collapse.
         if (dedup.seen(key, Date.now(), fidelityRank(env.fromJson))) return;
       }
+      // Mute at the ingest door: a packet from a muted node never becomes a reception, never
+      // updates nodes, never triggers an auto-responder/welcome/nudge, and is never bridged.
+      if (muteNodes.has(env.packet.from)) { mutedDropped++; return; }
       batch.enqueue(env, { brokerId, rawTopic: topic, windowSeconds: window });
       maybeBridge(env, topic, payload, brokerId);
       recordTopic(topic, brokerId, true);
@@ -158,6 +164,7 @@ async function main(): Promise<void> {
       // protobuf MQTT echo would outrank the shared claim and be ingested as a second copy.
       dedup.seen(key, now, RANK_RF);
     }
+    if (muteNodes.has(env.packet.from)) { mutedDropped++; return; }
     batch.enqueue(env, { brokerId: "node", rawTopic: "rf", windowSeconds: window, transport: "rf" });
   };
 
@@ -183,6 +190,12 @@ async function main(): Promise<void> {
       bridge = eff.bridge as BridgeCfg;
       window = eff.ingest.idempotency_window_seconds;
       tolerate = eff.ingest.decode.tolerate_malformed;
+      const nextMute = new Set(eff.ingest.mute_nodes ?? []);
+      // Log the mute state when it changes so an operator can confirm the filter is live.
+      if (nextMute.size !== muteNodes.size || [...nextMute].some((n) => !muteNodes.has(n))) {
+        console.log(`[ingest] mute_nodes active=${nextMute.size} dropped_since_start=${mutedDropped}`);
+      }
+      muteNodes = nextMute;
       dedup.setTtl(window * 1000);
       nodeCfg = eff.node as { host: string; port: number; rx_enabled: boolean };
     } catch { bridge = null; }
