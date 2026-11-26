@@ -38,6 +38,7 @@ export const MODULES: ModuleDef[] = [
   { key: "flags", label: "Flags & anomalies", category: "analysis", paths: ["/flags"] },
   { key: "spammers", label: "Spammers", category: "analysis", paths: ["/spammers"] },
   { key: "weather", label: "Weather", category: "rf", paths: ["/weather"] },
+  { key: "meshcore", label: "MeshCore", category: "rf", paths: ["/meshcore", "/mesh-core-maybe"] },
   { key: "environment", label: "Mesh weather", category: "rf", paths: ["/environment"] },
   { key: "ambience", label: "Ambience", category: "live", paths: ["/ambience"] },
   { key: "kiosk", label: "Kiosk", category: "live", paths: ["/kiosk"] },

@@ -507,6 +507,31 @@ on its slow loop; the install script can turn announce on with an interactive pr
 | `registry.hub.enabled` | `false` | When true, this instance accepts heartbeats at `POST /api/v1/registry/announce` and shows the `/admin/instances` directory. |
 | `registry.hub.stale_days` | `30` | Hide instances not heard from in this many days from the directory and the dashboard count. `0` = never age out. |
 
+## meshcore (second mesh network, opt-in, passive by default)
+
+Full design: `docs/meshcore.md`. Nothing here affects a Meshtastic-only install while
+`meshcore.enabled=false`. Phase 1 (this release) is scaffolding only (schema, config,
+RBAC module, design doc); the CoreScope poller, admin page, and map overlay land in
+follow-up commits.
+
+| key | default | notes |
+|---|---|---|
+| `meshcore.enabled` | `false` | Master switch for the MeshCore subsystem. Off = no MeshCore code paths run. |
+| `meshcore.corescope.enabled` | `false` | Pull MeshCore nodes from a local CoreScope instance over its REST API into `mc_node`. Fastest Phase 1 data path when meshpi2 (or another observer) already feeds CoreScope but is not yet uplinking to MQTT. |
+| `meshcore.corescope.url` | `http://127.0.0.1:3200` | CoreScope base URL. Use `127.0.0.1` when CoreScope runs on the same host; a localhost URL keeps the pull off the public network. |
+| `meshcore.corescope.poll_seconds` | `30` | Poll interval. CoreScope's node set changes slowly, so there is no point going faster. |
+| `meshcore.announce.enabled` | `false` | Enable the MQTT-only "ingest identity" advert. Does not transmit on RF. |
+| `meshcore.announce.armed` | `false` | Hard arm gate (Rule 2). `enabled` sets up the schedule, `armed` is what actually publishes. Disarming is the kill switch. |
+| `meshcore.announce.name` | `"HopWatch Ingest"` | Human-readable name published in the NodeInfo-equivalent so peers can label the ingest on their maps. Change it per deployment in `/admin/meshcore`. |
+| `meshcore.announce.lat` | `41.617236745149356` | Virtual node latitude. |
+| `meshcore.announce.lon` | `-87.19006780585231` | Virtual node longitude. |
+| `meshcore.announce.interval_seconds` | `300` | Cadence of the advert. |
+| `meshcore.bridge.enabled` | `false` | Enable a MeshCore-side federation bridge between configured peer brokers. |
+| `meshcore.bridge.armed` | `false` | Hard arm gate; same pattern as `announce.armed`. |
+
+MeshCore brokers themselves are a list-shaped setting, stored in `mc_broker` with
+encrypted auth (`src/lib/secrets.ts`), not in this file. Managed in `/admin/meshcore`.
+
 ## aprs_is
 
 `aprs_is` is an open (`record`) block reserved for APRS-IS export configuration; gated by

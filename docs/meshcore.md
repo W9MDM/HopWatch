@@ -1,0 +1,159 @@
+# MeshCore subsystem
+
+HopWatch is a Meshtastic observatory first. This doc covers the opt-in MeshCore
+subsystem: a second mesh network, ingested in parallel and overlaid on the same
+map, with its own schema and its own RBAC module so an operator can run one, the
+other, or both.
+
+The subsystem is off by default. Nothing in this doc changes anything for an
+install that leaves `meshcore.enabled` at its default of `false`.
+
+## Posture
+
+- **Passive by default.** MeshCore ingest is read-only. Same rule as Meshtastic:
+  nothing transmits unless an admin opts in and arms the transmit path (Phase 3).
+- **No RF.** HopWatch has no MeshCore radio of its own. The announcement in
+  Phase 3 is MQTT-only: a NodeInfo-equivalent published to each configured
+  broker so HopWatch appears as "HopWatch Ingest" (name configurable) on their
+  maps. Spoofing is
+  still forbidden (Rule 2); the announce speaks only for HopWatch itself.
+- **Receptions, not packets** (Rule 4) applies the same way: a MeshCore advert
+  heard by N uplinks is one `mc_packet` row plus N `mc_reception` rows.
+
+## Data sources
+
+MeshCore nodes reach HopWatch through three sources, in order of priority:
+
+1. **CoreScope REST** (Phase 1). The CoreScope container already runs on the
+   HopWatch box at `127.0.0.1:3200` and sees the local meshpi2 observer. Its
+   `/api/nodes` endpoint is polled by the worker and upserted into `mc_node`.
+   This is the fastest path to a working overlay and needs no new broker
+   plumbing. It is a derived-data source: `mc_node.source = 'corescope'`.
+2. **MeshCore MQTT ingest** (Phase 2). Native MQTT subscription to MeshCore
+   brokers. Each broker is a row in `mc_broker` (encrypted pubkey auth per the
+   MeshCore reference implementations: DutchMeshCore, jmead, michaelhart). The
+   topic shape is documented when meshpi2 begins uplinking; until then the
+   parser lives in `src/meshcore/topic.ts` as a stub with TODOs pointing at the
+   reference projects.
+3. **Peer network bridges** (Phase 2, same mechanism). ChiMesh and OKIMesh are
+   additional `mc_broker` rows once their endpoints and pubkey auth are known.
+   The architecture treats them as peers, not uplinks: HopWatch reads their
+   adverts, may publish its own ingest-identity NodeInfo back to them if
+   armed, and never republishes one broker's packets to another unless an
+   operator arms an explicit MeshCore bridge rule (same model as the Meshtastic
+   MQTT bridge in docs/bridge.md).
+
+## Schema
+
+All MeshCore tables are prefixed `mc_` and live in their own migration
+(`db/migrations/0069_meshcore_schema.sql`). They never share a row with
+Meshtastic tables; the map joins them at query time via a union view.
+
+- `mc_node`  (pubkey PK, name, role, lat/lon with provenance, first_seen,
+  last_heard, source enum)
+- `mc_packet` (packet_id PK, sender_pubkey, kind, first_seen_at, hop_limit)
+- `mc_reception` (packet_id + rx_gateway_pubkey + rx_time, rssi, snr, hops,
+  transport, broker_id)
+- `mc_broker` (id, name, kind enum {local, corescope, mqtt, chimesh, okimesh,
+  peer}, host, port, tls, encrypted auth blob, armed, created_at)
+
+Partition keys on receptions and packets mirror the Meshtastic tables so the
+map query stays cheap (per memory: joins without the partition key
+full-scanned the dashboard).
+
+## Settings (DB only, per Rule 1)
+
+Added to `src/config/schema.ts`:
+
+```
+meshcore: {
+  enabled: boolean (default false),
+  corescope: {
+    enabled: boolean (default false),
+    url: string (default "http://127.0.0.1:3200"),
+    poll_seconds: integer (default 30),
+  },
+  announce: {
+    enabled: boolean (default false),
+    armed: boolean (default false),
+    name: string (default "HopWatch Ingest"),
+    interval_seconds: integer (default 300),
+  },
+  bridge: {
+    enabled: boolean (default false),
+    armed: boolean (default false),
+  },
+}
+```
+
+Broker auth secrets are stored in `mc_broker.auth_encrypted` (AES-256-GCM via
+`src/lib/secrets.ts`); never returned by the admin API. Dotted paths go into
+`SECRET_PATHS`.
+
+Everything above is editable at `/admin/meshcore`. No new env vars (Rule 1).
+
+## RBAC
+
+New module key `meshcore` (category: `rf`), paths `["/meshcore"]`. Anonymous
+read is per-module (as with `link-budget`): operators can keep MeshCore
+visible to visitors or hide it until a role is granted. Admin control for
+brokers, bridge, and announce lives under the existing `admin` module.
+
+## Map UI (Rule 9)
+
+The existing single-network controls row grows one group:
+
+```
+Networks: [x] Meshtastic  [x] MeshCore
+```
+
+Both on by default when `meshcore.enabled` is true. Icons use **shape per
+network, color per hop**:
+
+- Meshtastic nodes stay circles (no visual change for current users).
+- MeshCore nodes render as hexagons on the same 0 to 7+ hop color scale.
+- Estimated-position nodes stay dashed for both networks.
+
+The map legend gains one row above the hop ring:
+
+```
+Shape:  o Meshtastic    hex MeshCore
+```
+
+Popups reuse `.hw-popup` with the same themed card. The MeshCore popup header
+shows the pubkey (abbreviated) and role; Meshtastic popups are unchanged.
+
+Shared localStorage keys add:
+
+- `hopwatch_map_show_meshtastic`
+- `hopwatch_map_show_meshcore`
+
+## API
+
+- `GET /api/v1/mc/nodes` returns MeshCore nodes (public read, gated by the
+  `meshcore` module). Shape mirrors `/api/v1/nodes` where fields overlap, with
+  `network: "meshcore"` and `pubkey` instead of numeric node id.
+- `GET /api/v1/admin/meshcore` returns the full `meshcore.*` config (secrets
+  reported as `has_auth: true/false`).
+- `POST /api/v1/admin/meshcore` persists via `saveOverrides` + `bumpRev`
+  (identical pattern to `/api/v1/admin/notifications`).
+- `GET/POST/DELETE /api/v1/admin/meshcore/broker[/:id]` manages broker rows.
+
+## Phase plan
+
+- **Phase 1 (this change):** schema, settings, RBAC module, docs, map toggle +
+  hexagon icons (overlay empty until data arrives), `/admin/meshcore` skeleton,
+  CoreScope REST worker job filling `mc_node`. Nothing transmits.
+- **Phase 2:** native MeshCore MQTT ingest. Topic parser + packet decoder once
+  meshpi2 is uplinking so a real sample is available. ChiMesh and OKIMesh
+  wired as additional `mc_broker` rows once endpoints are known.
+- **Phase 3:** armed MQTT-only announcement via an outbox table that mirrors
+  `tx_outbox` (arm toggle, rate limit, audit log). No RF path; no spoofing.
+
+## What this does not do
+
+- Does not transmit over any MeshCore RF. HopWatch owns no MeshCore radio.
+- Does not federate MeshCore MQTT between brokers unless a bridge rule is
+  armed by an operator. Default off.
+- Does not alter any Meshtastic behavior. A fresh install with
+  `meshcore.enabled = false` renders exactly as before.

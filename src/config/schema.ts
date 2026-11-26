@@ -909,6 +909,42 @@ export const configSchema = z.object({
       guild_id: z.string().default(""),
     })
     .default({}),
+  // MeshCore subsystem (see docs/meshcore.md). Opt-in, passive by default. Nothing in this
+  // section affects a Meshtastic-only install while enabled=false. Brokers themselves live in
+  // mc_broker, not here; this block holds the subsystem-wide switches, the CoreScope poll
+  // target (fastest Phase 1 data path), and the MQTT-only announce identity.
+  meshcore: z
+    .object({
+      enabled: z.boolean().default(false),
+      corescope: z
+        .object({
+          enabled: z.boolean().default(false),
+          url: z.string().default("http://127.0.0.1:3200"),
+          poll_seconds: z.number().int().positive().default(30),
+        })
+        .default({}),
+      announce: z
+        .object({
+          enabled: z.boolean().default(false),
+          // Hard arm gate (Rule 2): enabled sets up the schedule, armed is what actually
+          // publishes. Disarming is the kill switch for the announce.
+          armed: z.boolean().default(false),
+          name: z.string().default("HopWatch Ingest"),
+          // Virtual node location for the announce. Published lat/lon so peer brokers can
+          // place the ingest on their maps. Defaults to the configured ingest site.
+          lat: z.number().default(41.617236745149356),
+          lon: z.number().default(-87.19006780585231),
+          interval_seconds: z.number().int().positive().default(300),
+        })
+        .default({}),
+      bridge: z
+        .object({
+          enabled: z.boolean().default(false),
+          armed: z.boolean().default(false),
+        })
+        .default({}),
+    })
+    .default({}),
   aprs_is: z.record(z.string(), z.unknown()).default({}),
 });
 

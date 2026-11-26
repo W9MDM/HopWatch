@@ -40,7 +40,7 @@ module by longest-prefix match. Current keys:
 `power` (also `/battery`, `/routers`), `packets`, `gateways`, `messages`, `matrix`,
 `analytics` (also `/stats`, `/distributions`), `propagation`, `link-budget` (also `/los`, and the
 `/map` terrain-vs-measured overlay),
-`records`, `fleet`, `traceroutes`, `backbone`, `new-nodes`, `ghosts`, `spammers`, `weather`,
+`records`, `fleet`, `traceroutes`, `backbone`, `new-nodes`, `ghosts`, `spammers`, `weather`, `meshcore`,
 `environment`, `ambience`, `replay`, `health`, `site-planner`, `scoreboard`, `flags`, `kiosk`,
 `api` (the OpenAPI doc), `admin`.
 
