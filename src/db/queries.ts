@@ -523,7 +523,9 @@ export async function listGateways(opts: { broker?: string; channelId?: string }
   if (opts.broker) { brokerClause = " AND gw.broker_id = ?"; params.push(opts.broker); }
   let channelClause = "";
   if (opts.channelId) {
-    channelClause = " AND EXISTS (SELECT 1 FROM receptions r JOIN packets pk ON pk.id = r.packet_id WHERE r.gateway_id = gw.gateway_id AND pk.channel_id = ?)";
+    // packets is partitioned on first_seen_at with PK (id, first_seen_at), so the join MUST carry
+    // r.packet_first_seen_at too; id alone cannot prune partitions and scans the whole table.
+    channelClause = " AND EXISTS (SELECT 1 FROM receptions r JOIN packets pk ON pk.id = r.packet_id AND pk.first_seen_at = r.packet_first_seen_at WHERE r.gateway_id = gw.gateway_id AND pk.channel_id = ?)";
     params.push(opts.channelId);
   }
   return query(
@@ -1419,7 +1421,7 @@ export async function getTrafficSpectrum(hours = 24, binMinutes = 15): Promise<{
             COALESCE(p.port_num, 0) AS port_num,
             SUM(r.reception_class IN ('rf_direct','rf_direct_low_conf')) AS direct,
             SUM(r.reception_class = 'rf_relayed') AS relayed
-       FROM receptions r JOIN packets p ON p.id = r.packet_id
+       FROM receptions r JOIN packets p ON p.id = r.packet_id AND p.first_seen_at = r.packet_first_seen_at
       WHERE r.rx_time >= (UTC_TIMESTAMP() - INTERVAL ? HOUR)
         AND r.reception_class IN ('rf_direct','rf_direct_low_conf','rf_relayed')
       GROUP BY bucket, port_num
