@@ -132,16 +132,19 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
               <NavMenu allowed={allowedModules} admin={isAdmin} />
             </div>
             <div className="flex flex-none items-center gap-2 sm:gap-3">
-              {/* Secondary status chips are hidden on small screens so the header fits on one line;
-                  the mesh condition also lives on /health, and search + the account menu stay. */}
-              <div className="hidden items-center gap-3 md:flex">
+              {/* Secondary status chips + social icons are hidden on small and medium screens so the
+                  nav never scrolls horizontally in the sizes most laptops/tablets land at. They
+                  reappear at xl (1280px) where there is room without squeezing the nav. The mesh
+                  condition is also on /health and the social links are in the footer, so nothing
+                  below xl loses access to them. */}
+              <div className="hidden items-center gap-3 xl:flex">
                 <Link
                   href="/health"
                   className="flex items-center gap-1.5 rounded-md border border-line px-2 py-1 text-[12px] hover:bg-raised"
                   title={condScore == null ? "Network condition (no recent health score)" : `Network condition (mesh health ${condScore}/100)`}
                 >
                   <span className={`inline-block h-2 w-2 rounded-full ${conditionTextClass(cond.tone)}`} style={{ background: "currentColor" }} />
-                  <span className="hidden text-ink-faint lg:inline">Mesh:</span>
+                  <span className="hidden text-ink-faint 2xl:inline">Mesh:</span>
                   <span className={`font-medium ${conditionTextClass(cond.tone)}`}>{cond.label}</span>
                 </Link>
                 {nodeCfg.host && (
@@ -168,8 +171,11 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
               <Link href="/privacy" className="hover:text-ink">Privacy</Link>
               <span className="text-ink-faint/70">Unofficial community data, not for life-safety dispatch.</span>
             </span>
-            <span className="mono">
-              v{v.version} · {v.commit.slice(0, 8)}
+            <span className="flex items-center gap-3">
+              {/* Social links live here too so viewers below xl (where the header chips are hidden
+                  to keep the nav from scrolling) still have a visible way to reach Discord/FB. */}
+              <span className="xl:hidden"><SocialLinks links={social} /></span>
+              <span className="mono">v{v.version} · {v.commit.slice(0, 8)}</span>
             </span>
           </footer>
         </div>

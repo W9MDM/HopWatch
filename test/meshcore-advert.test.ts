@@ -43,7 +43,7 @@ test("ADVERT signature fails if any signed byte is tampered", () => {
   const payload = buildAdvertPayload(id, { name: "test", lat: 0, lon: 0, timestampSec: 1_800_000_000 });
   // Flip one bit inside the appdata (e.g. in the name) and reconstruct.
   const tampered = Buffer.from(payload);
-  tampered[tampered.length - 1] ^= 0x01;
+  tampered[tampered.length - 1] = (tampered[tampered.length - 1] ?? 0) ^ 0x01;
   const signed = Buffer.concat([tampered.subarray(0, 36), tampered.subarray(100)]);
   const sig = tampered.subarray(36, 100);
   const pub = publicKeyFromRaw(id.pubkey);
@@ -70,6 +70,7 @@ test("ADVERT without location omits the 8 lat/lon bytes", () => {
   const payload = buildAdvertPayload(id, { name: "x", timestampSec: 1_800_000_000 });
   // 32 + 4 + 64 + 1 (flags) + 1 ("x") = 102
   assert.equal(payload.length, 102);
-  assert.equal(payload[100] & 0x10, 0, "has_latlon flag must be clear");
-  assert.equal(payload[100] & 0x80, 0x80, "has_name flag must be set");
+  const flags = payload[100] ?? 0;
+  assert.equal(flags & 0x10, 0, "has_latlon flag must be clear");
+  assert.equal(flags & 0x80, 0x80, "has_name flag must be set");
 });
