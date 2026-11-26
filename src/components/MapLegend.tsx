@@ -13,7 +13,7 @@ const ROLES: { label: string; role: string | null; gw: boolean }[] = [
   { label: "Other", role: null, gw: false },
 ];
 
-export function MapLegend({ showInferred = false, showEstimated = false }: { showInferred?: boolean; showEstimated?: boolean }) {
+export function MapLegend({ showInferred = false, showEstimated = false, showCompare = false }: { showInferred?: boolean; showEstimated?: boolean; showCompare?: boolean }) {
   return (
     <div className="card flex flex-wrap items-center gap-x-6 gap-y-2 py-2 text-[11px]">
       <div className="flex items-center gap-2">
@@ -47,6 +47,17 @@ export function MapLegend({ showInferred = false, showEstimated = false }: { sho
           {showInferred && <span className="flex items-center gap-1"><span className="inline-block h-0 w-3 border-t border-dashed border-ink-faint" /> inferred</span>}
         </div>
       </div>
+      {showCompare && (
+        <div className="flex items-center gap-2">
+          <span className="stat-label">Terrain vs measured</span>
+          <div className="flex flex-wrap items-center gap-2 text-ink-mute">
+            <span className="flex items-center gap-1"><span className="inline-block h-0.5 w-3" style={{ background: "#3f9e63" }} /> confirmed</span>
+            <span className="flex items-center gap-1"><span className="inline-block h-0.5 w-3" style={{ background: "#d9892b" }} /> terrain-limited</span>
+            <span className="flex items-center gap-1"><span className="inline-block h-1 w-3" style={{ background: "#8b5cf6" }} /> beats terrain</span>
+            <span className="flex items-center gap-1"><span className="inline-block h-1 w-3" style={{ background: "#d92b2b" }} /> underperforms</span>
+          </div>
+        </div>
+      )}
       {showEstimated && (
         <div className="flex items-center gap-2">
           <span className="stat-label">Estimated</span>

@@ -24,6 +24,21 @@ export interface MapNode {
   heard_by?: HeardEntry[];
 }
 export interface MapLink { gateway_id: number; node_id: number; status: string; last_rssi: number | null }
+// A terrain-vs-measured verdict for one real direct link (see getLinkComparison). Carries node ids,
+// not coordinates, so the map draws each line between the dots it already shows.
+export interface LinkComparison {
+  a_id: number; b_id: number;
+  cls: "confirmed" | "terrain_limited" | "beats_terrain" | "underperforms";
+  clearance_m: number; distance_km: number | null; margin_db: number;
+}
+// Fixed, theme-independent colours (they must read on both base maps): green/amber agree, purple/red
+// disagree. Disagreements are drawn bolder so they stand out as the point of the layer.
+const COMPARE_CLASS: Record<LinkComparison["cls"], { color: string; label: string; disagree: boolean }> = {
+  confirmed:       { color: "#3f9e63", label: "terrain clear, signal strong", disagree: false },
+  terrain_limited: { color: "#d9892b", label: "terrain blocked, signal weak", disagree: false },
+  beats_terrain:   { color: "#8b5cf6", label: "terrain blocked, signal strong (beats terrain)", disagree: true },
+  underperforms:   { color: "#d92b2b", label: "terrain clear, signal weak (underperforms)", disagree: true },
+};
 interface TileConfig { url: string; attribution: string; darkUrl?: string; darkAttribution?: string }
 interface Filter { broker?: string; channelId?: string }
 export interface LinkTypes { direct: boolean; relayed: boolean; neighbor: boolean }
@@ -96,10 +111,11 @@ function jitteredPositions(nodes: MapNode[]): Map<number, [number, number]> {
   return out;
 }
 
-export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClaim = false, defaultMaxAgeMin = 0, defaultCenter = null }: {
+export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClaim = false, defaultMaxAgeMin = 0, defaultCenter = null, comparison = [], canCompare = false }: {
   nodes: MapNode[]; links: MapLink[]; tile: TileConfig;
   brokers: string[]; channels: string[]; filter: Filter; canClaim?: boolean; defaultMaxAgeMin?: number;
   defaultCenter?: { lat: number; lon: number; zoom: number } | null;
+  comparison?: LinkComparison[]; canCompare?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const router = useRouter();
@@ -116,6 +132,8 @@ export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClai
   const [hopIdx, setHopIdx] = useState(HOP_STEPS.length - 1); // "Max hops"; last step = All
   const [nodeType, setNodeType] = useState("all");
   const [linkTypes, setLinkTypes] = useState<LinkTypes>(DEFAULT_LINK_TYPES);
+  // Terrain-vs-measured overlay (link-budget module only). Off by default; opt-in like other layers.
+  const [showCompare, setShowCompare] = useState(false);
   const persist = (key: string, v: boolean) => { try { localStorage.setItem(key, v ? "1" : "0"); } catch { /* ignore */ } };
   const setLink = (k: keyof LinkTypes, v: boolean) => {
     setLinkTypes((prev) => { const next = { ...prev, [k]: v }; try { localStorage.setItem("hopwatch_map_linktypes", JSON.stringify(next)); } catch { /* ignore */ } return next; });
@@ -129,6 +147,7 @@ export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClai
     if (localStorage.getItem("hopwatch_map_estimated") === "0") setShowEst(false);
     if (localStorage.getItem("hopwatch_map_accuracy") === "0") setShowAccuracy(false);
     if (localStorage.getItem("hopwatch_map_rfonly") === "1") setRfOnly(true);
+    if (localStorage.getItem("hopwatch_map_compare") === "1") setShowCompare(true);
     // Max-age is not persisted per-browser: the admin-configured default is authoritative and
     // the slider is a live, non-sticky adjustment (see defaultMaxAgeMin).
     try {
@@ -215,6 +234,25 @@ export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClai
       properties: {},
     }));
 
+    // Terrain-vs-measured lines resolve to the same dot positions as everything else via at(); a pair
+    // whose endpoints are filtered out this view is simply skipped. Disagreements draw bold, the
+    // agreements thin and faint, so the eye lands on the mismatches.
+    const compareFeatures = (showCompare ? comparison : [])
+      .map((c) => {
+        const a = at(c.a_id), b = at(c.b_id);
+        if (!a || !b) return null;
+        const meta = COMPARE_CLASS[c.cls];
+        return {
+          type: "Feature" as const,
+          geometry: { type: "LineString" as const, coordinates: [a, b] },
+          properties: {
+            color: meta.color, w: meta.disagree ? 3.5 : 1.5, op: meta.disagree ? 0.95 : 0.5,
+            cls: c.cls, clearance: c.clearance_m, margin: c.margin_db, dist: c.distance_km ?? -1,
+          },
+        };
+      })
+      .filter((f): f is NonNullable<typeof f> => f !== null);
+
     const popBg = dark ? "#141412" : "#ffffff";
     const popBorder = dark ? "#272725" : "#d4d4d4";
     const popText = dark ? "#f2f1ed" : "#0b0b0a";
@@ -234,6 +272,30 @@ export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClai
       map.addSource("est-circles", { type: "geojson", data: { type: "FeatureCollection", features: estCircles } });
       map.addLayer({ id: "est-fill", type: "fill", source: "est-circles", paint: { "fill-color": est, "fill-opacity": 0.12 } });
       map.addLayer({ id: "est-outline", type: "line", source: "est-circles", paint: { "line-color": est, "line-width": 1.5, "line-opacity": 0.6, "line-dasharray": [2, 2] } });
+
+      // Terrain-vs-measured overlay (drawn under the markers). Click a line for the two numbers behind
+      // its verdict: the terrain clearance predicted and the SNR margin actually measured.
+      map.addSource("compare", { type: "geojson", data: { type: "FeatureCollection", features: compareFeatures } });
+      map.addLayer({ id: "compare-links", type: "line", source: "compare", layout: { "line-cap": "round" }, paint: { "line-color": ["get", "color"], "line-width": ["get", "w"], "line-opacity": ["get", "op"] } });
+      map.on("mouseenter", "compare-links", () => { map.getCanvas().style.cursor = "pointer"; });
+      map.on("mouseleave", "compare-links", () => { map.getCanvas().style.cursor = ""; });
+      map.on("click", "compare-links", (e) => {
+        const f = e.features?.[0]; if (!f) return;
+        const p = f.properties as { cls: LinkComparison["cls"]; clearance: number; margin: number; dist: number };
+        const meta = COMPARE_CLASS[p.cls];
+        const clr = Number(p.clearance), dist = Number(p.dist);
+        const html =
+          `<div style="font:12px 'Segoe UI',system-ui;min-width:220px;background:${popBg};color:${popText};` +
+          `border:1px solid ${popBorder};border-radius:8px;padding:9px 11px;box-shadow:0 4px 14px rgba(0,0,0,.5)">` +
+          `<div style="font-weight:700;font-size:11px;letter-spacing:.06em;color:${meta.color}">${meta.disagree ? "DISAGREEMENT" : "AGREEMENT"}</div>` +
+          `<div style="font-weight:600;font-size:12px;margin:2px 0 6px">${esc(meta.label)}</div>` +
+          `<div style="display:grid;gap:2px">` +
+          row("Terrain predicts", `${clr.toFixed(0)} m ${clr >= 0 ? "clear" : "obstructed"}`) +
+          row("Radio measured", `${Number(p.margin).toFixed(1)} dB above floor`) +
+          (dist >= 0 ? row("Distance", `${dist.toFixed(1)} km`) : "") +
+          `</div></div>`;
+        showPopup(e.lngLat.toArray() as [number, number], html);
+      });
 
       for (const n of real) {
         const c = at(n.node_id);
@@ -304,7 +366,7 @@ export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClai
       for (const m of markers) m.remove();
       map.remove();
     };
-  }, [nodes, links, tile, router, dark, labels, shortNames, showEst, showAccuracy, rfOnly, ageIdx, newIdx, hopIdx, nodeType, linkTypes, canClaim]);
+  }, [nodes, links, tile, router, dark, labels, shortNames, showEst, showAccuracy, rfOnly, ageIdx, newIdx, hopIdx, nodeType, linkTypes, canClaim, comparison, showCompare]);
 
   const ctl = (active: boolean) => cn("rounded-md border px-3 py-1 text-[12px] font-medium shadow",
     dark ? "border-line-strong bg-surface text-ink" : "border-neutral-300 bg-white text-neutral-900", !active && "opacity-70");
@@ -321,6 +383,9 @@ export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClai
     { key: "est", label: "Estimated positions", checked: showEst, onChange: (v: boolean) => { setShowEst(v); persist("hopwatch_map_estimated", v); } },
     { key: "acc", label: "Accuracy regions", checked: showAccuracy, onChange: (v: boolean) => { setShowAccuracy(v); persist("hopwatch_map_accuracy", v); } },
     { key: "rf", label: "RF-heard only", checked: rfOnly, onChange: (v: boolean) => { setRfOnly(v); persist("hopwatch_map_rfonly", v); } },
+    // Terrain-vs-measured overlay: only offered to viewers whose role grants the link-budget module,
+    // since it exposes terrain-derived data.
+    ...(canCompare ? [{ key: "cmp", label: "Terrain vs measured", checked: showCompare, onChange: (v: boolean) => { setShowCompare(v); persist("hopwatch_map_compare", v); } }] : []),
   ];
 
   function applyFilter(next: Filter) {
@@ -351,7 +416,7 @@ export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClai
         </select>
       </div>
       <MapLayersPanel toggles={layerToggles} maxAge={{ steps: AGE_STEPS, index: ageIdx, onChange: setAge }} maxHops={{ steps: HOP_STEPS, index: hopIdx, onChange: setHops }} newFilter={{ steps: NEW_STEPS, index: newIdx, onChange: setNew }} />
-      <MapLegend showEstimated />
+      <MapLegend showEstimated showCompare={canCompare && showCompare} />
       <div ref={ref} className="h-[70vh] w-full overflow-hidden rounded-xl border border-line" />
     </div>
   );

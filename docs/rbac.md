@@ -38,7 +38,8 @@ module by longest-prefix match. Current keys:
 
 `dashboard`, `livemap`, `map`, `coverage` (also `/wardrive`), `history`, `graph`, `nodes`, `owned`, `watchlist`,
 `power` (also `/battery`, `/routers`), `packets`, `gateways`, `messages`, `matrix`,
-`analytics` (also `/stats`, `/distributions`), `propagation`, `link-budget` (also `/los`),
+`analytics` (also `/stats`, `/distributions`), `propagation`, `link-budget` (also `/los`, and the
+`/map` terrain-vs-measured overlay),
 `records`, `fleet`, `traceroutes`, `backbone`, `new-nodes`, `ghosts`, `spammers`, `weather`,
 `environment`, `ambience`, `replay`, `health`, `site-planner`, `scoreboard`, `flags`, `kiosk`,
 `api` (the OpenAPI doc), `admin`.

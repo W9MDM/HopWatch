@@ -1,5 +1,5 @@
 import { moduleDenied } from "../../components/ModuleGate.tsx";
-import { getMapData, getEstimatedMapNodes, distinctBrokers, type MapFilter } from "../../db/queries.ts";
+import { getMapData, getEstimatedMapNodes, distinctBrokers, getLinkComparison, type MapFilter, type LinkComparison } from "../../db/queries.ts";
 import { distinctChannels } from "../../db/settings.ts";
 import { effectiveConfig } from "../../db/appsettings.ts";
 import { DbError } from "../../components/DbError.tsx";
@@ -67,6 +67,14 @@ export default async function MapPage({ searchParams }: { searchParams: Promise<
   try { fuzz = fuzzDecimalsFor(await effectiveConfig(), isAdmin); } catch { /* exact if config unreadable */ }
   const nodes = fuzzPositions([...real.nodes, ...estimated], fuzz);
 
+  // Terrain-vs-measured link overlay: terrain-derived, so it rides the link-budget module (anon never
+  // sees it unless the anon role grants that module). The lines are drawn between node ids, so they
+  // inherit the fuzzing above rather than carrying their own coordinates.
+  let canCompare = false;
+  try { const acc = await pageAccess(); canCompare = acc.admin || acc.modules.has("link-budget"); } catch { /* overlay stays hidden */ }
+  let comparison: LinkComparison[] = [];
+  if (canCompare) { try { comparison = await getLinkComparison(); } catch { /* overlay stays empty */ } }
+
   return (
     <div className="space-y-4">
       <MapIntroBanner />
@@ -86,7 +94,7 @@ export default async function MapPage({ searchParams }: { searchParams: Promise<
       {nodes.length === 0 ? (
         <div className="card text-ink-faint">No node positions received yet.</div>
       ) : (
-        <MeshMap nodes={nodes} links={real.links} tile={await mapTiles()} brokers={brokers} channels={channels} filter={filter} canClaim={canClaim} defaultMaxAgeMin={maxAgeMin} defaultCenter={center} />
+        <MeshMap nodes={nodes} links={real.links} tile={await mapTiles()} brokers={brokers} channels={channels} filter={filter} canClaim={canClaim} defaultMaxAgeMin={maxAgeMin} defaultCenter={center} comparison={comparison} canCompare={canCompare} />
       )}
     </div>
   );

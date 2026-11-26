@@ -2303,6 +2303,73 @@ const DEMOD_FLOOR_DB: Record<string, number> = {
   TINY_FAST: -25, TINY_SLOW: -28,
 };
 
+// Demod SNR floor (dB) for a modem preset, unknown/unset falling back to LONG_FAST (the region
+// default). A link's mean SNR above this floor is its headroom: what actually predicts whether the
+// link holds, and the measured half of the terrain-vs-measured comparison below.
+export function demodFloorDb(preset: string | null): number {
+  return DEMOD_FLOOR_DB[(preset ?? "").toUpperCase()] ?? -17.5;
+}
+
+// Terrain-vs-measured comparison for one real direct link: what the terrain profile PREDICTS (first
+// Fresnel-zone clearance in metres, >=0 = clear) set against what the radio actually MEASURED (mean
+// direct SNR as headroom above the preset's demod floor). The four classes flag where the two agree
+// (terrain clear + strong signal, or terrain blocked + weak signal) and where they DISAGREE (terrain
+// blocked yet the link is strong, or terrain clear yet it underperforms). The disagreements are the
+// useful part: they point at model gaps, ducting, interference or siting that neither map shows alone.
+export type LinkCompareClass = "confirmed" | "terrain_limited" | "beats_terrain" | "underperforms";
+export interface LinkComparison {
+  a_id: number; b_id: number; cls: LinkCompareClass;
+  clearance_m: number; distance_km: number | null; margin_db: number;
+}
+
+// Mean direct SNR must clear the demod floor by at least this many dB to read as a "strong"
+// measurement. A presentation threshold (like HOP_SCALE), not an operator setting: it only splits
+// the comparison colouring and gates no behaviour.
+const COMPARE_MARGIN_OK_DB = 6;
+
+// Join the worker-computed terrain profiles (terrain_link_budget) to the direct-only SNR on each
+// link (gateway_node_link, rf_direct zero-hop per Rule 4) and classify. Keyed by node id so the map
+// draws each line between the positions it already shows (privacy fuzzing is inherited, not bypassed).
+// Gated to the link-budget module by the caller, since the predicted half is terrain data.
+export async function getLinkComparison(): Promise<LinkComparison[]> {
+  const rows = await query<{
+    a_id: number; b_id: number; distance_km: number | null; fresnel_clearance: number | null;
+    snr_direct_sum: number | null; snr_direct_count: number | null; last_direct_snr: number | null;
+    b_preset: string | null;
+  }>(
+    `SELECT t.node_a AS a_id, t.node_b AS b_id, t.distance_km, t.fresnel_clearance,
+            l.snr_direct_sum, l.snr_direct_count, l.last_direct_snr, nb.modem_preset AS b_preset
+       FROM terrain_link_budget t
+       JOIN node_positions pa ON pa.node_id = t.node_a
+       JOIN node_positions pb ON pb.node_id = t.node_b
+       LEFT JOIN gateway_node_link l ON l.gateway_id = t.node_a AND l.node_id = t.node_b
+       LEFT JOIN nodes nb ON nb.node_id = t.node_b
+      WHERE t.fresnel_clearance IS NOT NULL
+        AND pa.latitude IS NOT NULL AND pb.latitude IS NOT NULL`,
+  );
+  const out: LinkComparison[] = [];
+  for (const r of rows) {
+    const clearance = Number(r.fresnel_clearance);
+    const cnt = Number(r.snr_direct_count ?? 0);
+    // Prefer the mean of direct-only SNR; fall back to the last direct reading. No direct SNR at all
+    // means there is nothing measured to set against the prediction, so that pair is left out.
+    const avgSnr = cnt > 0 ? Number(r.snr_direct_sum) / cnt
+      : r.last_direct_snr != null ? Number(r.last_direct_snr) : null;
+    if (avgSnr == null) continue;
+    const margin = avgSnr - demodFloorDb(r.b_preset);
+    const clear = clearance >= 0;
+    const strong = margin >= COMPARE_MARGIN_OK_DB;
+    const cls: LinkCompareClass = clear
+      ? (strong ? "confirmed" : "underperforms")
+      : (strong ? "beats_terrain" : "terrain_limited");
+    out.push({
+      a_id: r.a_id, b_id: r.b_id, cls, clearance_m: clearance,
+      distance_km: r.distance_km != null ? Number(r.distance_km) : null, margin_db: margin,
+    });
+  }
+  return out;
+}
+
 export async function getNodeReach(nodeId: number, days = 7): Promise<NodeReach | null> {
   const d = clampLimit(days, 90, 7);
   const [node] = await query<{ node_id: number; long_name: string | null; short_name: string | null; role: string | null; first_seen_at: string | null; lat: number | null; lon: number | null; modem_preset: string | null }>(

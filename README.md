@@ -1,10 +1,5 @@
 # HopWatch
 
-[![Release](https://img.shields.io/github/v/release/W9MDM/HopWatch?color=e05d2c)](https://github.com/W9MDM/HopWatch/releases)
-[![Downloads](https://img.shields.io/github/downloads/W9MDM/HopWatch/total?color=97ca00&label=downloads)](https://github.com/W9MDM/HopWatch/releases)
-[![Latest release](https://img.shields.io/github/downloads/W9MDM/HopWatch/latest/total?color=97ca00&label=latest%20release)](https://github.com/W9MDM/HopWatch/releases/latest)
-[![License: GPLv3](https://img.shields.io/badge/license-GPLv3-blue)](LICENSE)
-
 A self-hosted Meshtastic MQTT network observatory. It ingests packets from one or more
 MQTT brokers, stores them durably in MySQL, and serves a web UI plus an API for analysis.
 HopWatch is passive by default: a fresh install only observes and never publishes. An opt-in
@@ -19,8 +14,8 @@ builds on receptions.
 
 See `HopWatch-Design-Spec.md` for the full architecture, `docs/config.md` for the config
 reference, `docs/tx.md` for the transmit subsystem, `docs/bridge.md` for the MQTT text bridge,
-and `docs/rbac.md` for access control and sign-in. **New operators should start with
-[`docs/SETUP.md`](docs/SETUP.md).**
+`docs/rbac.md` for access control and sign-in, and `docs/research-notes.md` for notes gleaned
+from meshview and meshmonitor.
 
 ## Stack
 
@@ -210,9 +205,12 @@ Node processes; the only channel between them is the database.
     height (elevation needs terrain data).
   - **Wardrive:** an actual over-the-air RF coverage heat map, built from GPS position packets and
     where the mesh heard them. Drive with a GPS node and each spot becomes a sample. Two views:
-    **Signal** colors each direct (zero-hop) reception by SNR and excludes mobile gateways; **Reach**
-    adds relayed hits and colors each spot by the fewest hops it took to reach the network.
-    Backfillable from history (`scripts/backfill-coverage.ts`, incl. an optional MeshView packet DB).
+    **Signal** colors each direct (zero-hop) reception by SNR and excludes mobile gateways (a receiver
+    riding along with a node would paint a false trail); **Reach** adds relayed hits and colors each
+    spot by the fewest hops it took to reach the network (the relayed SNR is the last hop, so it is
+    used only for reachability, never signal quality). Filterable by time window and channel. Samples
+    are captured passively on ingest and can be backfilled from history
+    (`scripts/backfill-coverage.ts`, including an optional MeshView packet DB).
   - **History** and **Replay:** time-windowed and replayable views of past topology/receptions.
   - **Graph:** force-directed node/link view laid out in **hop rings** (BFS depth from the gateway
     core, so each relay hop sits one faint ring further out and the topology declutters); focus/center
@@ -237,11 +235,14 @@ Node processes; the only channel between them is the database.
   already-retained history, so they are populated immediately with no backfill job.
 - **Spectrum:** a diverging traffic chart of RF receptions per hour, stacked by packet type, with
   direct (zero-hop) receptions rising above the line and relayed ones below. Headline cards show
-  total direct/relayed, dupe rate, mean SNR, and a decode-error count; selectable 12h/24h/3d/7d
-  window and 10m/15m/30m/1h bucket, with a hover crosshair. A compact strip also sits on the dashboard.
+  total direct/relayed, dupe rate (duplicate gateway copies), mean SNR, and a decode-error count;
+  selectable 12h/24h/3d/7d window.
 - **RF / propagation:** link-budget validator (FSPL, Fresnel clearance, optional terrain from
   USGS 3DEP elevation, cached per point), a **line-of-sight (LOS)** profile (the picked pair is
-  encoded in the URL, so a comparison is a shareable link, with a Copy link button),
+  encoded in the URL, so a comparison is a shareable link, with a Copy link button), a
+  **terrain-vs-measured** overlay on the main `/map` (an opt-in layer, gated by the `link-budget`
+  module, that draws each real direct link colored by whether the terrain profile and the measured
+  SNR margin agree, flagging links that beat terrain or underperform it),
   tropospheric-propagation detection with a **space-weather**
   conditions panel (NOAA SWPC Kp / solar flux / solar wind), a **site planner** (drop a
   candidate node, predict its coverage and which existing nodes/gaps it would newly cover),
@@ -434,6 +435,7 @@ examples, creates data directories, installs dependencies, and runs migrations:
 
 # or directly, anywhere
 npm run setup
+```
 
 Useful flags: `--create-db` also creates the MySQL database and user (reads target names from
 `config/hopwatch.yaml`; admin creds from `HOPWATCH_DB_ADMIN_USER` / `HOPWATCH_DB_ADMIN_PASSWORD`,
@@ -441,6 +443,7 @@ defaulting to `root`). `--skip-install` and `--skip-migrate` skip those steps.
 
 ```bash
 HOPWATCH_DB_ADMIN_PASSWORD=rootpw ./install.sh --create-db
+```
 
 Setup generates strong random values for `HOPWATCH_SESSION_SECRET`, `HOPWATCH_MASTER_KEY` and
 `HOPWATCH_ADMIN_PASSWORD` (printing the admin password once) and locks `.env` to owner-only, so
@@ -461,6 +464,7 @@ no root password needed), points the app at the unix socket, migrates, builds, a
 ```bash
 # from the app directory (e.g. /opt/hopwatch)
 sudo bash scripts/linux-install.sh
+```
 
 It prints a generated admin password on first run (also written to `.env`). Flags:
 `--no-db`, `--no-systemd`, `--no-build`, `--user=NAME` (service user, defaults to the
@@ -474,6 +478,7 @@ all services (`scripts/linux-autoupdate.sh`; disable with
 ```bash
 systemctl status hopwatch-web
 journalctl -u hopwatch-ingest -f
+```
 
 Omit `--systemd` to just install/build without services, or `--create-db` if the database
 already exists. To update an existing deployment in place (pull, reinstall, migrate, rebuild,
@@ -481,6 +486,7 @@ restart services):
 
 ```bash
 bash scripts/linux-update.sh
+```
 
 Flags: `linux-install.sh` takes `--no-db`, `--no-systemd`, `--no-build`, `--user=NAME`, `--with-mqtt`;
 `linux-update.sh` takes `--no-build`, `--no-restart`, `--no-pull`.
@@ -605,6 +611,7 @@ src/app/                Next.js App Router pages + API routes
 src/lib/                time (UTC), formatting, csv, geo, map icons, estimation math
 test/                   unit tests
 docs/                   config reference, research notes, Grafana dashboard
+```
 
 ## Notes
 
@@ -613,9 +620,7 @@ docs/                   config reference, research notes, Grafana dashboard
   With TX disabled or disarmed (the default), nothing HopWatch does reaches the mesh.
 - `@meshtastic/protobufs` is the one integration point in `src/meshtastic/decode.ts`; if a
   version bump changes an export name, that file is the only place to adjust.
+```
 
-## License
 
-HopWatch is released under the **GNU General Public License v3.0**. See [LICENSE](LICENSE) for the
-full text. You may use, modify, and redistribute it under the terms of the GPLv3; distributed
-modified versions must also be made available under the GPLv3.
+Auto build is now live.
