@@ -16,6 +16,7 @@ import { updateBaselines, detectPropagation } from "./tropo.ts";
 import { ingestWeather } from "./weather.ts";
 import { ingestSpaceWeather } from "./spaceweather.ts";
 import { computeLinkBudgets } from "./linkbudget.ts";
+import { refreshMeshcoreLinks } from "./meshcorelink.ts";
 import { updateRelays, detectFlapping, detectConflicts } from "./integrity.ts";
 import { computeBatteryForecasts } from "./battery.ts";
 import { runForwarding } from "./forwarding.ts";
@@ -134,6 +135,10 @@ async function main(): Promise<void> {
       await safe("weather", () => ingestWeather(c));
       await safe("space-weather", () => ingestSpaceWeather(c));
       await safe("link-budget", () => computeLinkBudgets(c));
+      await safe("meshcore-links", async () => {
+        const n = await refreshMeshcoreLinks(c);
+        if (n) console.log(`[worker] computed ${n} MeshCore candidate link(s)`);
+      });
       await safe("relays", updateRelays);
       await safe("flapping", detectFlapping);
       await safe("conflicts", async () => {
@@ -191,6 +196,12 @@ async function main(): Promise<void> {
     await safe("spam-scores", () => updateSpamScores(c));
     await safe("baselines", () => updateBaselines(c));
     await safe("health-score", () => computeHealthScore(c));
+  });
+  // One-off terrain compute for the candidate MeshCore backbone links, off the request path and
+  // idempotent, so a fresh deploy fills meshcore_link without waiting for the 30 min slow loop.
+  void safe("meshcore-links(initial)", async () => {
+    const n = await refreshMeshcoreLinks(await effectiveConfig());
+    if (n) console.log(`[worker] computed ${n} MeshCore candidate link(s)`);
   });
 
   const shutdown = async () => {

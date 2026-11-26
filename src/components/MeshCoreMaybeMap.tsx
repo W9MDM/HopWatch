@@ -12,21 +12,23 @@ import type { MeshCoreSite } from "../lib/meshcore-sites.ts";
 // Candidate-site marker color. Deliberately indigo, not the gold/amber HopWatch uses for
 // Meshtastic coverage, so a glance tells you this is the MeshCore "maybe" layer.
 const MARKER = "#7c6cf0";
-const LINK_GREEN = "#3f9e63"; // Fresnel-clear tower-to-tower link
+const LINK_GREEN = "#3f9e63"; // first Fresnel zone clear at the chosen height
 const LINK_RED = "#d92b2b";   // terrain rises into the first Fresnel zone
-const LINK_GRAY = "#8a8a84";  // no elevation profile (unknown)
 const FT_TO_M = 0.3048;
 const DEFAULT_HEIGHT_FT = 200;
 const EMPTY_FC = { type: "FeatureCollection" as const, features: [] };
 
-interface ApiLink { a: [number, number]; b: [number, number]; distance_km: number; clear: boolean; has_terrain: boolean; clearance_m: number | null }
+// A candidate backbone link with its height-independent base clearance (worst first-Fresnel-zone
+// clearance at 0 m antennas). Clearance at tower height H metres is clearance_base_m + H.
+export interface BackboneLink { a: [number, number]; b: [number, number]; distance_km: number; clearance_base_m: number }
 
 const esc = (s: string) => s.replace(/[&<>]/g, (c) => (c === "&" ? "&amp;" : c === "<" ? "&lt;" : "&gt;"));
 
-export function MeshCoreMaybeMap({ sites, tile, coverageParams }: {
+export function MeshCoreMaybeMap({ sites, tile, coverageParams, links }: {
   sites: MeshCoreSite[];
   tile: { url: string; attribution: string; darkUrl?: string; darkAttribution?: string };
   coverageParams: CoverageParams;
+  links: BackboneLink[];
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -38,20 +40,29 @@ export function MeshCoreMaybeMap({ sites, tile, coverageParams }: {
   const [heightFt, setHeightFt] = useState(DEFAULT_HEIGHT_FT);
   const [showSites, setShowSites] = useState(true);
   const [showCoverage, setShowCoverage] = useState(true);
-  const [showLinks, setShowLinks] = useState(false);
-  const [linksLoading, setLinksLoading] = useState(false);
-  const [linkStats, setLinkStats] = useState<{ clear: number; obstructed: number; unknown: number } | null>(null);
+  const [showLinks, setShowLinks] = useState(true);
 
   useEffect(() => {
     try { if (localStorage.getItem("hopwatch_map_dark") === "0") setDark(false); } catch { /* ignore */ }
   }, []);
 
+  const heightM = Math.max(1, heightFt * FT_TO_M);
+
   // Predicted ground-coverage radius at the chosen tower height. Same for every site because they
   // share the one height and the default EIRP, which is exactly the "call them all 200 ft" view.
-  const radiusKm = useMemo(
-    () => coverageRadiusKm({ heightM: Math.max(1, heightFt * FT_TO_M) }, coverageParams),
-    [heightFt, coverageParams],
-  );
+  const radiusKm = useMemo(() => coverageRadiusKm({ heightM }, coverageParams), [heightM, coverageParams]);
+
+  // Color each backbone link by whether it clears the first Fresnel zone at this tower height.
+  const linkFeatures = useMemo(() => links.map((l) => ({
+    type: "Feature" as const,
+    geometry: { type: "LineString" as const, coordinates: [l.a, l.b] },
+    properties: { color: l.clearance_base_m + heightM >= 0 ? LINK_GREEN : LINK_RED },
+  })), [links, heightM]);
+  const linkStats = useMemo(() => {
+    let clear = 0;
+    for (const l of links) if (l.clearance_base_m + heightM >= 0) clear++;
+    return { clear, obstructed: links.length - clear, total: links.length };
+  }, [links, heightM]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -166,35 +177,13 @@ export function MeshCoreMaybeMap({ sites, tile, coverageParams }: {
     if (src) src.setData(showCoverage ? coverageFC(radiusKm) : EMPTY_FC);
   }, [mapReady, radiusKm, showCoverage, coverageFC]);
 
-  // Backbone-links layer: fetch terrain LOS for the candidate pairs at the current height. Debounced
-  // so dragging the height field does not fire a request per keystroke.
+  // Backbone-links layer: recolor from the precomputed base clearance as height changes. No network.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
-    const src = () => map.getSource("mcm-links") as maplibregl.GeoJSONSource | undefined;
-    if (!showLinks) { src()?.setData(EMPTY_FC); setLinksLoading(false); setLinkStats(null); return; }
-
-    let cancelled = false;
-    setLinksLoading(true);
-    const t = setTimeout(() => {
-      fetch(`/api/v1/mesh-core-maybe/links?height_ft=${Math.round(heightFt)}`)
-        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-        .then((data: { links: ApiLink[] }) => {
-          if (cancelled) return;
-          let clear = 0, obstructed = 0, unknown = 0;
-          const features = data.links.map((l) => {
-            const color = !l.has_terrain ? LINK_GRAY : l.clear ? LINK_GREEN : LINK_RED;
-            if (!l.has_terrain) unknown++; else if (l.clear) clear++; else obstructed++;
-            return { type: "Feature" as const, geometry: { type: "LineString" as const, coordinates: [l.a, l.b] }, properties: { color } };
-          });
-          src()?.setData({ type: "FeatureCollection", features });
-          setLinkStats({ clear, obstructed, unknown });
-          setLinksLoading(false);
-        })
-        .catch(() => { if (!cancelled) setLinksLoading(false); });
-    }, 350);
-    return () => { cancelled = true; clearTimeout(t); };
-  }, [mapReady, showLinks, heightFt]);
+    const src = map.getSource("mcm-links") as maplibregl.GeoJSONSource | undefined;
+    if (src) src.setData(showLinks ? { type: "FeatureCollection", features: linkFeatures } : EMPTY_FC);
+  }, [mapReady, showLinks, linkFeatures]);
 
   const layerBox = "flex items-center gap-1.5 text-[13px] text-ink";
 
@@ -236,16 +225,12 @@ export function MeshCoreMaybeMap({ sites, tile, coverageParams }: {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-ink-faint">
         <span className="tabular-nums">~{radiusKm.toFixed(1)} km coverage radius at {heightFt} ft</span>
         <span className="tabular-nums">{filtered.length} of {sites.length} sites</span>
-        {showLinks && (
-          linksLoading
-            ? <span>computing terrain links...</span>
-            : linkStats
-              ? <span>
-                  <span style={{ color: LINK_GREEN }}>{linkStats.clear} clear</span>
-                  {", "}<span style={{ color: LINK_RED }}>{linkStats.obstructed} obstructed</span>
-                  {linkStats.unknown > 0 ? <>{", "}<span style={{ color: LINK_GRAY }}>{linkStats.unknown} unknown</span></> : null}
-                </span>
-              : null
+        {showLinks && links.length > 0 && (
+          <span className="tabular-nums">
+            backbone: <span style={{ color: LINK_GREEN }}>{linkStats.clear} clear</span>
+            {", "}<span style={{ color: LINK_RED }}>{linkStats.obstructed} obstructed</span>
+            {" of "}{linkStats.total}
+          </span>
         )}
       </div>
 

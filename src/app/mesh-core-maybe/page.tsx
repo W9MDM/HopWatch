@@ -1,6 +1,7 @@
 import { mapTiles } from "../../lib/maptiles.ts";
 import { effectiveConfig } from "../../db/appsettings.ts";
-import { MeshCoreMaybeMap } from "../../components/MeshCoreMaybeMap.tsx";
+import { query } from "../../db/client.ts";
+import { MeshCoreMaybeMap, type BackboneLink } from "../../components/MeshCoreMaybeMap.tsx";
 import { MESHCORE_SITES } from "../../lib/meshcore-sites.ts";
 import type { CoverageParams } from "../../lib/coverage.ts";
 
@@ -19,6 +20,7 @@ const FALLBACK_COVERAGE: CoverageParams = {
 
 export default async function MeshCoreMaybePage() {
   const tile = await mapTiles();
+
   let coverageParams = FALLBACK_COVERAGE;
   try {
     const c = (await effectiveConfig()).coverage;
@@ -28,6 +30,24 @@ export default async function MeshCoreMaybePage() {
       referenceLossDb1km: c.reference_loss_db_1km, maxRadiusKm: c.max_radius_km,
     };
   } catch { /* fall back to a sane default ring */ }
+
+  // Backbone links are precomputed by the worker into meshcore_link; the page just reads them and the
+  // client colors each by the chosen tower height. Empty until the worker has sampled them.
+  let links: BackboneLink[] = [];
+  try {
+    const byId = new Map(MESHCORE_SITES.map((s) => [s.id, s]));
+    const rows = await query<{ a_id: number; b_id: number; distance_km: number; clearance_base_m: number }>(
+      "SELECT a_id, b_id, distance_km, clearance_base_m FROM meshcore_link",
+    );
+    links = rows.flatMap((r) => {
+      const a = byId.get(r.a_id), b = byId.get(r.b_id);
+      if (!a || !b) return [];
+      return [{
+        a: [a.lon, a.lat] as [number, number], b: [b.lon, b.lat] as [number, number],
+        distance_km: Number(r.distance_km), clearance_base_m: Number(r.clearance_base_m),
+      }];
+    });
+  } catch { /* table not ready yet; the backbone-links layer is simply empty */ }
 
   return (
     <div className="space-y-4">
@@ -44,7 +64,7 @@ export default async function MeshCoreMaybePage() {
           proposed locations, not live nodes, and nothing here is wired to ingest.
         </p>
       </div>
-      <MeshCoreMaybeMap sites={MESHCORE_SITES} tile={tile} coverageParams={coverageParams} />
+      <MeshCoreMaybeMap sites={MESHCORE_SITES} tile={tile} coverageParams={coverageParams} links={links} />
     </div>
   );
 }
