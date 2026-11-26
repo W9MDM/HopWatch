@@ -17,6 +17,7 @@ import { ingestWeather } from "./weather.ts";
 import { ingestSpaceWeather } from "./spaceweather.ts";
 import { computeLinkBudgets } from "./linkbudget.ts";
 import { refreshMeshcoreLinks } from "./meshcorelink.ts";
+import { pullMeshcoreFromCoreScope } from "./meshcore.ts";
 import { updateRelays, detectFlapping, detectConflicts } from "./integrity.ts";
 import { computeBatteryForecasts } from "./battery.ts";
 import { runForwarding } from "./forwarding.ts";
@@ -98,6 +99,12 @@ async function main(): Promise<void> {
     await safe("forwarding", async () => {
       const n = await runForwarding();
       if (n) console.log(`[worker] forwarded ${n} message(s)`);
+    });
+    // MeshCore CoreScope pull (Phase 1b). No-op unless meshcore.enabled AND corescope.enabled.
+    // Attached to the fast loop; effective floor is 60s regardless of meshcore.corescope.poll_seconds.
+    await safe("meshcore-corescope", async () => {
+      const n = await pullMeshcoreFromCoreScope(await effectiveConfig());
+      if (n) console.log(`[worker] meshcore corescope upserted ${n} node(s)`);
     });
   }));
 

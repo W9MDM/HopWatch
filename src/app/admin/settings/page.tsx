@@ -19,6 +19,7 @@ import { RfManager, type RfSettings, type CoverageModel } from "../../../compone
 import { GeneralSettingsManager, type GeneralSettings } from "../../../components/GeneralSettingsManager.tsx";
 import { SitePopupManager } from "../../../components/SitePopupManager.tsx";
 import { MuteNodesManager } from "../../../components/MuteNodesManager.tsx";
+import { MeshCoreManager } from "../../../components/MeshCoreManager.tsx";
 import type { PopupConfig } from "../../../lib/popupmd.ts";
 import { ConfigBackupManager } from "../../../components/ConfigBackupManager.tsx";
 import { AnalyticsManager, type AnalyticsSettings } from "../../../components/AnalyticsManager.tsx";
@@ -63,6 +64,13 @@ export default async function AdminSettingsPage() {
   let wxSent: Awaited<ReturnType<typeof listAlertsSent>> = [];
   let wxSettings: WeatherAlertsSettings;
   let userRoles: { key: string; label: string; admin: boolean }[] = [];
+  let meshcoreConfig = {
+    enabled: false,
+    corescope: { enabled: false, url: "http://127.0.0.1:3200", poll_seconds: 30 },
+    announce: { enabled: false, armed: false, name: "HopWatch Ingest", lat: 41.617236745149356, lon: -87.19006780585231, interval_seconds: 300 },
+    bridge: { enabled: false, armed: false },
+  };
+  let meshcoreNodeCount = 0;
   try {
     try {
       await seedIngestConfig(loadConfig());
@@ -164,6 +172,34 @@ export default async function AdminSettingsPage() {
       public_key: eff.discord_bot.public_key, guild_id: eff.discord_bot.guild_id, has_token: !!eff.discord_bot.bot_token,
     };
     [txOutbox, bridgeChannels, bridgeLog, remoteAdminRows, wxSent] = await Promise.all([listOutbox(50), distinctChannels(), listBridgeLog(100), listRemoteAdmin(), listAlertsSent(50)]);
+    // MeshCore subsystem (docs/meshcore.md). Falls back to defaults when the key is absent so a
+    // fresh install opens the tab without erroring. The node count is best-effort: the mc_node
+    // table only exists after migration 0069 has run, so a pre-migration load reports 0.
+    meshcoreConfig = {
+      enabled: Boolean((eff as any).meshcore?.enabled),
+      corescope: {
+        enabled: Boolean((eff as any).meshcore?.corescope?.enabled),
+        url: String((eff as any).meshcore?.corescope?.url ?? meshcoreConfig.corescope.url),
+        poll_seconds: Number((eff as any).meshcore?.corescope?.poll_seconds ?? meshcoreConfig.corescope.poll_seconds),
+      },
+      announce: {
+        enabled: Boolean((eff as any).meshcore?.announce?.enabled),
+        armed: Boolean((eff as any).meshcore?.announce?.armed),
+        name: String((eff as any).meshcore?.announce?.name ?? meshcoreConfig.announce.name),
+        lat: Number((eff as any).meshcore?.announce?.lat ?? meshcoreConfig.announce.lat),
+        lon: Number((eff as any).meshcore?.announce?.lon ?? meshcoreConfig.announce.lon),
+        interval_seconds: Number((eff as any).meshcore?.announce?.interval_seconds ?? meshcoreConfig.announce.interval_seconds),
+      },
+      bridge: {
+        enabled: Boolean((eff as any).meshcore?.bridge?.enabled),
+        armed: Boolean((eff as any).meshcore?.bridge?.armed),
+      },
+    };
+    try {
+      const { query: q } = await import("../../../db/client.ts");
+      const rows = await q<{ c: number }>(`SELECT COUNT(*) c FROM mc_node`);
+      meshcoreNodeCount = Number(rows[0]?.c ?? 0);
+    } catch { /* table absent until migration 0069 runs */ }
     bridgeBrokers = rows.map((r) => {
       let topics: string[] = [];
       try { const a = JSON.parse(r.topics); if (Array.isArray(a)) topics = a.map(String); } catch { /* ignore */ }
@@ -206,6 +242,7 @@ export default async function AdminSettingsPage() {
           { id: "weather-alerts", label: "Weather alerts", panel: <WeatherAlertsManager initial={wxSettings} initialSent={wxSent} channels={bridgeChannels} brokers={brokers.map((r) => ({ id: r.id, host: r.host }))} /> },
           { id: "diagnostics", label: "Diagnostics", panel: <DiagnosticsCard /> },
           { id: "bridge", label: "MQTT bridge", panel: <BridgeManager initial={bridge} brokers={bridgeBrokers} channels={bridgeChannels} initialLog={bridgeLog} zone={zone} /> },
+          { id: "meshcore", label: "MeshCore", panel: <MeshCoreManager initial={meshcoreConfig} initialNodeCount={meshcoreNodeCount} /> },
           { id: "registry", label: "Registry", panel: <RegistryManager initial={registry} /> },
         ]}
       />

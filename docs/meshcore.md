@@ -141,9 +141,16 @@ Shared localStorage keys add:
 
 ## Phase plan
 
-- **Phase 1 (this change):** schema, settings, RBAC module, docs, map toggle +
-  hexagon icons (overlay empty until data arrives), `/admin/meshcore` skeleton,
-  CoreScope REST worker job filling `mc_node`. Nothing transmits.
+- **Phase 1a (shipped):** schema, settings, RBAC module, design doc. No
+  running code; `meshcore.enabled=false` by default.
+- **Phase 1b (shipped):** CoreScope REST worker poller filling `mc_node`,
+  public `GET /api/v1/mc/nodes` API, admin MeshCore tab in `/admin/settings`
+  with master switch + CoreScope target + announce identity fields. The
+  announce still does not transmit; Phase 3 ships the publisher.
+- **Phase 1c (next):** map overlay. `MeshMap` grows a `meshcoreNodes` prop
+  rendered as hexagon markers with the shared hop colour scale, a
+  "Networks: [x] Meshtastic [x] MeshCore" control row above the map, and a
+  "Shape: o Meshtastic / hex MeshCore" legend row.
 - **Phase 2:** native MeshCore MQTT ingest. Topic parser + packet decoder once
   meshpi2 is uplinking so a real sample is available. ChiMesh and OKIMesh
   wired as additional `mc_broker` rows once endpoints are known.

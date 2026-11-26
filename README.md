@@ -342,14 +342,17 @@ off-by-default flags include feeding estimates into the coverage heatmap.
   `HOPWATCH_MASTER_KEY`; it excludes operational data and login accounts. `GET`/`POST
   /api/v1/admin/config-backup` (admin only; POST replaces the current configuration).
 - Admin UI at `/admin`: `/admin/settings` (brokers, channel keys, forwarding rules, users,
-  notifications, position estimation, muted nodes, and other config), `/admin/roles` (RBAC),
-  `/admin/mute` (mute list; display only, never transmits), and `/admin/tx` (the transmit
-  subsystem, arm/disarm, outbox and audit log). The ingest-door mute lives under
-  `/admin/settings -> Ingest (brokers) -> Muted nodes` and is stronger than the display mute:
-  a listed node's packets are dropped before any pipeline work, so nothing stores, nothing
-  triggers, and the node vanishes from the observatory entirely (`GET`/`POST
-  /api/v1/admin/mute-nodes`). Set `HOPWATCH_SESSION_SECRET` and `HOPWATCH_ADMIN_PASSWORD`,
-  then sign in at `/admin/login`.
+  notifications, position estimation, muted nodes, MeshCore subsystem, and other config),
+  `/admin/roles` (RBAC), `/admin/mute` (mute list; display only, never transmits), and
+  `/admin/tx` (the transmit subsystem, arm/disarm, outbox and audit log). The ingest-door
+  mute lives under `/admin/settings -> Ingest (brokers) -> Muted nodes` and is stronger
+  than the display mute: a listed node's packets are dropped before any pipeline work, so
+  nothing stores, nothing triggers, and the node vanishes from the observatory entirely
+  (`GET`/`POST /api/v1/admin/mute-nodes`). The MeshCore subsystem (opt-in, see
+  `docs/meshcore.md`) lives at `/admin/settings -> MeshCore` and is managed through
+  `GET`/`POST /api/v1/admin/meshcore`; its public node list is at `GET /api/v1/mc/nodes`.
+  Set `HOPWATCH_SESSION_SECRET` and `HOPWATCH_ADMIN_PASSWORD`, then sign in at
+  `/admin/login`.
 - Operational secrets (broker/SMTP passwords, Discord client secret, forwarding targets, alert
   webhook/ntfy targets) are
   encrypted in the DB with AES-256-GCM; the master key stays in the environment. If the master key
