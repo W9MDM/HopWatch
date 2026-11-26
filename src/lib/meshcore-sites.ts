@@ -43,6 +43,5 @@ export const MESHCORE_SITES: MeshCoreSite[] = [
   { id: 28, city: "Bristol", county: "Elkhart", lat: 41.722, lon: -85.8203 },
   { id: 30, city: "North Webster", county: "Kosciusko", lat: 41.3259, lon: -85.705 },
   { id: 31, city: "Kokomo", county: "Howard", lat: 40.4864, lon: -86.1336 },
-  { id: 32, city: "Oakdale Dam", county: "Carroll", lat: 40.6381, lon: -86.6719 },
   { id: 33, city: "Kendallville", county: "Noble", lat: 41.4428, lon: -85.2636 },
 ];
