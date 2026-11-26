@@ -41,7 +41,6 @@ export const MESHCORE_SITES: MeshCoreSite[] = [
   { id: 26, city: "Auburn", county: "DeKalb", lat: 41.3659, lon: -85.0553 },
   { id: 27, city: "Bass Lake", county: "Starke", lat: 41.3117, lon: -86.5892 },
   { id: 28, city: "Bristol", county: "Elkhart", lat: 41.722, lon: -85.8203 },
-  { id: 29, city: "Michigan City Generating Plant", county: "La Porte", lat: 41.725, lon: -86.903 },
   { id: 30, city: "North Webster", county: "Kosciusko", lat: 41.3259, lon: -85.705 },
   { id: 31, city: "Kokomo", county: "Howard", lat: 40.4864, lon: -86.1336 },
   { id: 32, city: "Oakdale Dam", county: "Carroll", lat: 40.6381, lon: -86.6719 },
