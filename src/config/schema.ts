@@ -152,6 +152,14 @@ const server = z
             website: z.string().default(""),
           })
           .default({}),
+        // Optional "buying a node?" link to an external hardware guide, shown in the /map header
+        // row and next to the hardware model on node pages. Empty url = hidden.
+        hardware_guide: z
+          .object({
+            url: z.string().default(""),
+            label: z.string().default("Hardware guide"),
+          })
+          .default({}),
         // Optional site-wide popup (a seasonal deals list, an event notice). Off by default.
         // Shown once per browser per `id` on every page except /admin and kiosk embeds; changing
         // `id` re-shows it to everyone. `until` (YYYY-MM-DD, UTC) is the last day it shows; blank

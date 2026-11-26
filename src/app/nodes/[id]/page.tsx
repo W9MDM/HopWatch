@@ -164,11 +164,13 @@ export default async function NodeDetail({ params }: { params: Promise<{ id: str
   // role can transmit (Rule 2: anonymous read-only can never send). The API enforces this
   // server-side regardless.
   let txEnabled = false, txDryRun = true, keyedChannels: string[] = [], tempUnit: TempUnit = "f";
+  let guide = { url: "", label: "" };
   try {
     const cfg = await effectiveConfig();
     txEnabled = cfg.tx.enabled && access.canTx;
     txDryRun = cfg.tx.dry_run;
     tempUnit = cfg.server.ui.temperature_unit;
+    guide = cfg.server.ui.hardware_guide;
     if (txEnabled) keyedChannels = (await getChannelKeys()).map((k) => k.name);
   } catch { /* tx panel simply hidden if config unavailable */ }
 
@@ -254,6 +256,9 @@ export default async function NodeDetail({ params }: { params: Promise<{ id: str
             {formatNodeId(nodeId)}
             {node.role ? <span className={cn("ml-2", roleColor(node.role))}>{node.role}</span> : null}
             {node.hw_model ? <span className="ml-2 text-ink-faint">{node.hw_model}</span> : null}
+            {node.hw_model && guide.url ? (
+              <a href={guide.url} target="_blank" rel="noopener" className="ml-2 font-sans text-[12px] text-accent hover:underline">{guide.label} ↗</a>
+            ) : null}
           </p>
         </div>
         <a className="btn btn-outline h-8 px-3 text-[13px]" href={`/packets?from=${formatNodeId(nodeId)}`}>

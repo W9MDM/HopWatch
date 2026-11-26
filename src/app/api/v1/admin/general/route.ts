@@ -42,6 +42,7 @@ export async function GET(req: NextRequest) {
     map_max_age: cfg.server.ui.map_max_age,
     map_center: cfg.server.ui.map_center,
     social_links: cfg.server.ui.social_links,
+    hardware_guide: cfg.server.ui.hardware_guide,
     privacy: { metrics_public: cfg.server.metrics_public, fuzz_positions: cfg.server.privacy.fuzz_positions, fuzz_decimals: cfg.server.privacy.fuzz_decimals },
     retention: cfg.retention,
     features: cfg.features,
@@ -140,6 +141,10 @@ export async function POST(req: NextRequest) {
           livemap: num(b.map_max_age?.livemap, 0, 0, 525600),
         },
         map_center: mapCenter(b.map_center),
+        hardware_guide: {
+          url: socialUrl(b.hardware_guide?.url),
+          label: String(b.hardware_guide?.label ?? "").trim().slice(0, 60) || "Hardware guide",
+        },
         social_links: {
           facebook: socialUrl(b.social_links?.facebook),
           discord: socialUrl(b.social_links?.discord),

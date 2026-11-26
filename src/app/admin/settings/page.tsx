@@ -123,6 +123,7 @@ export default async function AdminSettingsPage() {
       map_max_age: eff.server.ui.map_max_age,
       map_center: eff.server.ui.map_center,
       social_links: eff.server.ui.social_links,
+      hardware_guide: eff.server.ui.hardware_guide,
       privacy: { metrics_public: eff.server.metrics_public, fuzz_positions: eff.server.privacy.fuzz_positions, fuzz_decimals: eff.server.privacy.fuzz_decimals },
       updates: { enabled: eff.server.updates.enabled, github_repo: eff.server.updates.github_repo },
       geo_fence: eff.ingest.geo_fence,

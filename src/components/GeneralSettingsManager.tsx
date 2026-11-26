@@ -9,6 +9,7 @@ export interface GeneralSettings {
   map_max_age: { map: number; livemap: number };
   map_center: { lat: number | null; lon: number | null; zoom: number };
   social_links: { facebook: string; discord: string; website: string };
+  hardware_guide: { url: string; label: string };
   privacy: { metrics_public: boolean; fuzz_positions: boolean; fuzz_decimals: number };
   updates: { enabled: boolean; github_repo: string };
   geo_fence: { enabled: boolean; min_lat: number; max_lat: number; min_lon: number; max_lon: number };
@@ -106,6 +107,13 @@ export function GeneralSettingsManager({ initial }: { initial: GeneralSettings }
             <label className="space-y-1"><span className="block stat-label">Facebook</span><input value={s.social_links.facebook} onChange={(e) => soc("facebook", e.target.value)} placeholder="https://facebook.com/..." className={`${inp} w-64`} /></label>
           </div>
           <p className="text-[11px] text-ink-faint">Must be full http(s) URLs; each opens in a new tab.</p>
+        </div>
+        <div className="space-y-1">
+          <span className="block stat-label">Hardware guide link (shown on the map and node pages; blank URL hides it)</span>
+          <div className="flex flex-wrap gap-3">
+            <label className="space-y-1"><span className="block stat-label">URL</span><input value={s.hardware_guide.url} onChange={(e) => setS({ ...s, hardware_guide: { ...s.hardware_guide, url: e.target.value } })} placeholder="https://example.org/hardware" className={`${inp} w-72`} /></label>
+            <label className="space-y-1"><span className="block stat-label">Link text</span><input value={s.hardware_guide.label} onChange={(e) => setS({ ...s, hardware_guide: { ...s.hardware_guide, label: e.target.value } })} placeholder="Hardware guide" className={`${inp} w-56`} /></label>
+          </div>
         </div>
         <label className="block space-y-1"><span className="block stat-label">Tile URL template</span><input value={s.display.tile.url_template} onChange={(e) => tile("url_template", e.target.value)} className={`${inp} w-full max-w-2xl`} /></label>
         <div className="flex flex-wrap gap-3">

@@ -330,6 +330,9 @@ off-by-default flags include feeding estimates into the coverage heatmap.
   its own identity. Enable and register commands in `/admin/settings` -> Notifications -> Discord bot.
   See `docs/config.md` -> Discord bot.
 - Both basemaps are operator-set: the light tile URL and a separate **dark basemap URL** in `/admin/settings` (dark defaults to CARTO, which now needs a free `?key=` on its raster tiles; paste the keyed URL or any other dark provider).
+- **Hardware guide link** (`/admin/settings` -> General): an optional link to an external
+  hardware buying guide, shown on `/map` and next to the hardware model on node pages. Hidden until
+  a URL is set. See `docs/config.md` -> `server.ui.hardware_guide`.
 - **Site popup** (`/admin/settings` -> Site popup): an optional popup shown once per browser on
   every page (never in `/admin` or kiosk embeds), for a seasonal deals list or an event notice. It
   expires on its own after a last-day date. Off by default. See `docs/config.md` -> `server.ui.popup`.

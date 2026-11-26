@@ -33,11 +33,13 @@ export default async function MapPage({ searchParams }: { searchParams: Promise<
 
   let real, estimated, brokers: string[], channels: string[], maxAgeMin = 0;
   let center: { lat: number; lon: number; zoom: number } | null = null;
+  let guide = { url: "", label: "" };
   try {
     // Position-estimation settings are DB-backed (admin UI) and hot-reload via effectiveConfig().
     const cfg = await effectiveConfig();
     const estimationOn = cfg.position_estimation.enabled;
     maxAgeMin = cfg.server.ui.map_max_age.map;
+    guide = cfg.server.ui.hardware_guide;
     const mc = cfg.server.ui.map_center;
     if (mc.lat != null && mc.lon != null) center = { lat: mc.lat, lon: mc.lon, zoom: mc.zoom };
     [real, estimated, brokers, channels] = await Promise.all([
@@ -89,6 +91,9 @@ export default async function MapPage({ searchParams }: { searchParams: Promise<
           {/* Accessible alternative to the canvas map: a fully keyboard/screen-reader
               navigable node roster (a11y audit). */}
           <a href="/nodes" className="rounded-md border border-line px-2 py-0.5 hover:bg-raised hover:text-ink">View as list</a>
+          {guide.url && (
+            <a href={guide.url} target="_blank" rel="noopener" className="rounded-md border border-accent/50 px-2 py-0.5 text-ink-mute hover:bg-raised hover:text-ink">{guide.label} ↗</a>
+          )}
         </div>
       </div>
       {nodes.length === 0 ? (
