@@ -943,9 +943,13 @@ export const configSchema = z.object({
           // so an announce on a fresh install reaches CoreScope without additional configuration.
           // Once peer broker endpoints (ChiMesh, OKIMesh) are known, point this at them.
           broker_url: z.string().default("mqtt://127.0.0.1:1883"),
-          // Topic the advert is published to. MeshCore brokers vary; the default puts us under
-          // our own region (IATA VPZ) so a peer that subscribes to meshcore/US/IN/# hears it.
-          topic: z.string().default("meshcore/US/IN/VPZ/advert"),
+          // IATA airport code identifying this observer's region (per MeshCore convention). Used
+          // to compose the default topic `meshcore/<IATA>/<PUBKEY>/packets` matching what
+          // Dutch-MeshCore MQTT gateways and CoreScope's ingestor accept.
+          iata: z.string().default("VPZ"),
+          // Explicit topic override. Empty => use the IATA/pubkey default. Set when a peer
+          // broker uses a different topic convention.
+          topic: z.string().default(""),
         })
         .default({}),
       bridge: z

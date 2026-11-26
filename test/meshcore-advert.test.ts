@@ -50,7 +50,7 @@ test("ADVERT signature fails if any signed byte is tampered", () => {
   assert.equal(verify(null, signed, pub, sig), false);
 });
 
-test("wrapFloodAdvertPacket prepends the documented FLOOD ADVERT header", () => {
+test("wrapFloodAdvertPacket prepends 0x11 header + 0x80 hop budget", () => {
   const id = generateIdentity();
   const payload = buildAdvertPayload(id, { name: "x", timestampSec: 1_800_000_000 });
   const packet = wrapFloodAdvertPacket(payload);
@@ -58,8 +58,8 @@ test("wrapFloodAdvertPacket prepends the documented FLOOD ADVERT header", () => 
   const expectedHeader = ROUTE_TYPE_FLOOD | (PAYLOAD_TYPE_ADVERT << 2);
   assert.equal(packet[0], expectedHeader);
   assert.equal(packet[0], 0x11);
-  // path_len = 0 immediately after header
-  assert.equal(packet[1], 0);
+  // Real adverts on the wire (CoreScope DB samples) carry 0x80 as byte 1, not path_len=0.
+  assert.equal(packet[1], 0x80);
   // then payload
   assert.deepEqual(packet.subarray(2), payload);
   assert.ok(packet.length <= 255, "packet must fit MAX_TRANS_UNIT");

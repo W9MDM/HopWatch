@@ -70,7 +70,7 @@ export default async function AdminSettingsPage() {
     announce: {
       enabled: false, armed: false, dry_run: true,
       name: "HopWatch Ingest", lat: 41.617236745149356, lon: -87.19006780585231, interval_seconds: 300,
-      broker_url: "mqtt://127.0.0.1:1883", topic: "meshcore/US/IN/VPZ/advert",
+      broker_url: "mqtt://127.0.0.1:1883", iata: "VPZ", topic: "",
     },
     bridge: { enabled: false, armed: false },
   };
@@ -195,6 +195,7 @@ export default async function AdminSettingsPage() {
         lon: Number((eff as any).meshcore?.announce?.lon ?? meshcoreConfig.announce.lon),
         interval_seconds: Number((eff as any).meshcore?.announce?.interval_seconds ?? meshcoreConfig.announce.interval_seconds),
         broker_url: String((eff as any).meshcore?.announce?.broker_url ?? meshcoreConfig.announce.broker_url),
+        iata: String((eff as any).meshcore?.announce?.iata ?? meshcoreConfig.announce.iata),
         topic: String((eff as any).meshcore?.announce?.topic ?? meshcoreConfig.announce.topic),
       },
       bridge: {

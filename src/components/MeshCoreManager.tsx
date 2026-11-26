@@ -10,7 +10,7 @@ interface McConfig {
   announce: {
     enabled: boolean; armed: boolean; dry_run: boolean;
     name: string; lat: number; lon: number; interval_seconds: number;
-    broker_url: string; topic: string;
+    broker_url: string; iata: string; topic: string;
   };
   bridge: { enabled: boolean; armed: boolean };
 }
@@ -141,10 +141,14 @@ export function MeshCoreManager({ initial, initialNodeCount }: { initial: McConf
             <input value={c.announce.broker_url} disabled={!c.announce.enabled}
                    onChange={(e) => set("announce", { broker_url: e.target.value })}
                    className={inputCls} placeholder="mqtt://127.0.0.1:1883" /></label>
-          <label className="space-y-1 sm:col-span-2"><span className="block stat-label">Topic</span>
+          <label className="space-y-1"><span className="block stat-label">IATA region</span>
+            <input value={c.announce.iata} disabled={!c.announce.enabled}
+                   onChange={(e) => set("announce", { iata: e.target.value.toUpperCase() })}
+                   className={inputCls} placeholder="VPZ" maxLength={6} /></label>
+          <label className="space-y-1 sm:col-span-3"><span className="block stat-label">Topic (blank = meshcore/&lt;IATA&gt;/&lt;pubkey&gt;/packets)</span>
             <input value={c.announce.topic} disabled={!c.announce.enabled}
                    onChange={(e) => set("announce", { topic: e.target.value })}
-                   className={inputCls} placeholder="meshcore/US/IN/VPZ/advert" /></label>
+                   className={inputCls} placeholder="" /></label>
         </div>
         <AnnounceOps enabled={c.enabled} />
       </fieldset>

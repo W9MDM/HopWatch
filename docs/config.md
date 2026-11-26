@@ -528,7 +528,8 @@ follow-up commits.
 | `meshcore.announce.lon` | `-87.19006780585231` | Virtual node longitude. |
 | `meshcore.announce.interval_seconds` | `300` | Cadence of the advert (minimum 60s, floored to the worker's fast loop). |
 | `meshcore.announce.broker_url` | `"mqtt://127.0.0.1:1883"` | The MQTT broker the ADVERT publishes to. Defaults to the local mosquitto so a fresh install reaches CoreScope without additional configuration. Once ChiMesh or OKIMesh broker endpoints are known, point this at them. |
-| `meshcore.announce.topic` | `"meshcore/US/IN/VPZ/advert"` | MQTT topic the ADVERT publishes to. Peer brokers use their own conventions; pick one their subscribers hear. |
+| `meshcore.announce.iata` | `"VPZ"` | IATA airport code identifying this observer's region (per MeshCore convention). Composes the default topic `meshcore/<IATA>/<PUBKEY>/packets` that Dutch-MeshCore MQTT gateways and CoreScope's ingestor accept. |
+| `meshcore.announce.topic` | `""` | Explicit topic override. Empty uses the IATA + pubkey default. Set when a peer broker uses a different topic convention. |
 | `meshcore.bridge.enabled` | `false` | Enable a MeshCore-side federation bridge between configured peer brokers. |
 | `meshcore.bridge.armed` | `false` | Hard arm gate; same pattern as `announce.armed`. |
 
