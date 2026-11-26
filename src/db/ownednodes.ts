@@ -412,6 +412,19 @@ export async function assignOwnershipByHandle(userId: number, handles: (string |
   return Number((r as unknown as { affectedRows?: number }).affectedRows ?? 0);
 }
 
+/**
+ * True if the actor may edit the claimed record for an OBSERVED node (by numeric id): an admin, or
+ * whoever canEditNode allows on the owned_node linked by num_id (owner, owning-group member, edit
+ * share). Gates owner-set location pins. An unclaimed node is editable by admins only.
+ */
+export async function canEditObservedNode(actor: Actor | null, numId: number): Promise<boolean> {
+  if (!actor) return false;
+  if (actor.isAdmin) return true;
+  const rows = await query<{ id: number }>(`SELECT id FROM owned_node WHERE num_id=? LIMIT 1`, [numId >>> 0]);
+  const id = rows[0]?.id;
+  return id != null && (await canEditNode(actor, Number(id)));
+}
+
 /** Release ownership (owner or admin). Keeps the record and its issues/maintenance. */
 export async function releaseNode(actor: Actor, numId: number): Promise<boolean> {
   const st = await getClaimStatus(numId, actor);

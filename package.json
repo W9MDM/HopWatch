@@ -1,6 +1,6 @@
 {
   "name": "hopwatch",
-  "version": "0.2.89",
+  "version": "0.2.90",
   "private": true,
   "type": "module",
   "description": "Meshtastic MQTT network observatory (Phase 1: ingest + storage + direct-heard + packet browser)",

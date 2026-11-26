@@ -90,9 +90,12 @@ Node processes; the only channel between them is the database.
   (uPlot), GPS altitude, an ego graph of directly-linked nodes, and a spoofing/fingerprint view.
   Node-listing tables (nodes, gateways, watchlist, ghosts, spammers, power, flags, scoreboard,
   mesh weather) show the short name in its own column alongside the long name.
-- **Pinned location** (admin, node page): pin a node at known coordinates (paste `lat, lon` from
-  Google Maps, optional altitude and note) when its radio reports a wrong, stale or coarse
-  position. Every map and analytic uses the pin and the Location card shows "pinned by admin".
+- **Pinned location** (node page; admins on any node, owners on their claimed nodes): pin a node
+  at known coordinates (paste `lat, lon` from Google Maps or **Use my location** while standing at
+  it, optional altitude and note) when its radio reports a wrong, stale or coarse position. The
+  owner of a claimed node (its owner, a member of its owning group, or an edit share) gets the same
+  editor in a "Your node" card. Every map and analytic uses the pin and the Location card shows
+  "pinned location"; the editor shows who pinned it.
   Ingest never moves a pinned node, but it keeps recording the radio's own reports (position
   history plus the latest reported fix, shown next to the pin), and **Remove pin** restores that
   reported position. Stored in `node_position_override` (migration 0067).
@@ -375,7 +378,7 @@ When `server.auth.anonymous_read_only` is off, these reads require a signed-in s
 bearer token; anonymous requests are denied.
 
 Write endpoints exist behind auth: `owned/*` (node ownership, groups, shares, issues,
-maintenance); `watchlist` (module-gated, per-user favorites/notes/tags) and `profile`
+maintenance, and `owned/pin?num_id=` for an owner to pin their claimed node's location); `watchlist` (module-gated, per-user favorites/notes/tags) and `profile`
 (session-scoped self-service prefs, Discord unlink), both of which accept POST; and, when the TX
 subsystem is enabled and the caller has `can_tx`, `tx/*` (`tx/message`, `tx/traceroute`,
 `tx/request`, and `tx/outbox` read/cancel). Discord OAuth login lives under `auth/discord`, and the

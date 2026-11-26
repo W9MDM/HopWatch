@@ -7,6 +7,10 @@ import { NodeMiniMap } from "../../../components/NodeMiniMap.tsx";
 import { NodeEgoGraph } from "../../../components/NodeEgoGraph.tsx";
 import { NeighborGraph } from "../../../components/NeighborGraph.tsx";
 import { NodeAdminControls } from "../../../components/NodeAdminControls.tsx";
+import { NodePinControls } from "../../../components/NodePinControls.tsx";
+import { cookies } from "next/headers";
+import { verifySession, SESSION_COOKIE } from "../../../auth/session.ts";
+import { actorFor, canEditObservedNode } from "../../../db/ownednodes.ts";
 import { getPositionOverride } from "../../../db/positionoverride.ts";
 import { getHwModelOverride } from "../../../db/hwoverride.ts";
 import { hardwareModelNames } from "../../../meshtastic/decode.ts";
@@ -130,9 +134,18 @@ export default async function NodeDetail({ params }: { params: Promise<{ id: str
 
   const access = await pageAccess();
   const isAdmin = access.admin;
-  // Admin pin (migration 0067): only admins see who pinned it and what the radio itself reports.
+  // Location pin (migration 0067): admins can pin any node; the owner of a claimed node (owner,
+  // owning group, edit share) can pin their own. Only those editors see who pinned it and what the
+  // radio itself reports.
   const pinned = node.position_raw_source === "override";
-  const pin = isAdmin ? await getPositionOverride(nodeId).catch(() => null) : null;
+  let ownerCanPin = false;
+  if (!isAdmin && access.modules.has("owned")) {
+    const session = verifySession((await cookies()).get(SESSION_COOKIE)?.value);
+    if (session) ownerCanPin = await canEditObservedNode(await actorFor(session.sub, false), nodeId).catch(() => false);
+  }
+  const pin = isAdmin || ownerCanPin ? await getPositionOverride(nodeId).catch(() => null) : null;
+  const zone = await tz();
+  const pinView = pin ? { latitude: pin.latitude, longitude: pin.longitude, altitude_m: pin.altitude_m, note: pin.note, set_by: pin.set_by, set_at: fmtLocal(pin.set_at, zone), reported_latitude: pin.reported_latitude, reported_longitude: pin.reported_longitude, reported_source: pin.reported_source, reported_at: pin.reported_at == null ? null : fmtLocal(pin.reported_at, zone) } : null;
   // Admin model override (migration 0068) and the known model list for its picker.
   const hwOverride = isAdmin ? await getHwModelOverride(nodeId).catch(() => null) : null;
   const hwModels = isAdmin ? await hardwareModelNames().catch(() => [] as string[]) : [];
@@ -159,7 +172,6 @@ export default async function NodeDetail({ params }: { params: Promise<{ id: str
     if (txEnabled) keyedChannels = (await getChannelKeys()).map((k) => k.name);
   } catch { /* tx panel simply hidden if config unavailable */ }
 
-  const zone = await tz();
   const nodeName = node.long_name ?? node.short_name ?? formatNodeId(nodeId);
 
   // Position for the mini-map: real GPS if present, otherwise the estimate (dashed + circle).
@@ -253,8 +265,14 @@ export default async function NodeDetail({ params }: { params: Promise<{ id: str
 
       <ClaimNodeButton numId={nodeId} name={nodeName} lat={node.latitude ?? null} lng={node.longitude ?? null} role={node.role ?? null} />
       <NodeWatchControls nodeId={nodeId} />
-      {isAdmin && <NodeAdminControls nodeId={nodeId} muted={!!node.mute_hidden} positionIgnored={!!node.position_ignored} rfHeightM={node.rf_height_m} rfEirpDbm={node.rf_eirp_dbm} rfAntennaDbi={node.rf_antenna_dbi} pin={pin ? { latitude: pin.latitude, longitude: pin.longitude, altitude_m: pin.altitude_m, note: pin.note, set_by: pin.set_by, set_at: fmtLocal(pin.set_at, zone), reported_latitude: pin.reported_latitude, reported_longitude: pin.reported_longitude, reported_source: pin.reported_source, reported_at: pin.reported_at == null ? null : fmtLocal(pin.reported_at, zone) } : null}
+      {isAdmin && <NodeAdminControls nodeId={nodeId} muted={!!node.mute_hidden} positionIgnored={!!node.position_ignored} rfHeightM={node.rf_height_m} rfEirpDbm={node.rf_eirp_dbm} rfAntennaDbi={node.rf_antenna_dbi} pin={pinView}
         hwModel={node.hw_model} hwModels={hwModels} hwOverride={hwOverride ? { model: hwOverride.model, reported: hwOverride.reported, by: hwOverride.by, at: hwOverride.at == null ? null : fmtLocal(hwOverride.at, zone) } : null} />}
+      {ownerCanPin && (
+        <div className="card flex flex-wrap items-center gap-3">
+          <span className="eyebrow"><span className="eyebrow-bar" />Your node</span>
+          <NodePinControls endpoint={`/api/v1/owned/pin?num_id=${nodeId}`} pin={pinView} />
+        </div>
+      )}
       {txEnabled && keyedChannels.length > 0 && <NodeTxActions nodeId={nodeId} channels={keyedChannels} dryRun={txDryRun} />}
 
       <div className="card">
@@ -330,7 +348,7 @@ export default async function NodeDetail({ params }: { params: Promise<{ id: str
               <span className="eyebrow-bar" />
               Location
               {mapPos.source === "estimated" && <span className="ml-1 text-[11px] font-normal text-accent-strong">estimated (non-GPS)</span>}
-              {mapPos.source === "gps" && pinned && <span className="ml-1 text-[11px] font-normal text-accent-strong">pinned by admin</span>}
+              {mapPos.source === "gps" && pinned && <span className="ml-1 text-[11px] font-normal text-accent-strong">pinned location</span>}
               {mobile && <span className="ml-1 text-[11px] font-normal text-ink-faint">mobile: moved ~{movedKm.toFixed(1)} km</span>}
             </h2>
             <NodeMiniMap lat={mapPos.lat} lon={mapPos.lon} name={nodeName} role={node.role} isGateway={!!node.is_gateway} source={mapPos.source} confidenceRadiusM={mapPos.radius} tile={await mapTiles()} track={mobile ? trackPts : undefined} />

@@ -81,6 +81,10 @@ forbids setting an anonymous or token-default role that is itself an admin role.
   top of the module gate. Every route under `owned/` calls `requestActor` and answers 401 without a
   session, including the read-only `owned/meta` and `owned/groups/{id}/members` pickers. A user's
   Discord handle is admin-only: `owned/meta` returns `discord_username: null` to non-admins.
+- **Owners can pin their own nodes.** `owned/pin?num_id=` (GET/POST/DELETE) sets the same location
+  pin as the admin `nodes/{id}/position-override` route, but only for a caller who can edit the
+  claimed record linked to that node (`canEditObservedNode`: admin, owner, owning-group member, or
+  an edit share). An unclaimed node can only be pinned by an admin. `set_by` records the username.
 - **Position privacy is enforced per surface, not per module.** `server.privacy.fuzz_positions` is
   applied by every page and route that emits coordinates (see `docs/config.md`); a static test,
   `test/positionprivacy.test.ts`, fails the build if a new one is added without it.
