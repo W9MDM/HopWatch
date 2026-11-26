@@ -18,6 +18,7 @@ import { ingestSpaceWeather } from "./spaceweather.ts";
 import { computeLinkBudgets } from "./linkbudget.ts";
 import { refreshMeshcoreLinks } from "./meshcorelink.ts";
 import { pullMeshcoreFromCoreScope } from "./meshcore.ts";
+import { maybeAnnounceMeshcore } from "./announce.ts";
 import { updateRelays, detectFlapping, detectConflicts } from "./integrity.ts";
 import { computeBatteryForecasts } from "./battery.ts";
 import { runForwarding } from "./forwarding.ts";
@@ -106,6 +107,9 @@ async function main(): Promise<void> {
       const n = await pullMeshcoreFromCoreScope(await effectiveConfig());
       if (n) console.log(`[worker] meshcore corescope upserted ${n} node(s)`);
     });
+    // MeshCore announce (Phase 3). No-op unless meshcore.enabled AND announce.enabled; publishes
+    // only when announce.armed AND dry_run is false. Honors its own interval_seconds internally.
+    await safe("meshcore-announce", async () => { await maybeAnnounceMeshcore(await effectiveConfig()); });
   }));
 
   // Medium loop: RF baselines, propagation detection, health, records every 5 min.

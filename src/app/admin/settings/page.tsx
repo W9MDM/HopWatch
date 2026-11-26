@@ -67,7 +67,11 @@ export default async function AdminSettingsPage() {
   let meshcoreConfig = {
     enabled: false,
     corescope: { enabled: false, url: "http://127.0.0.1:3200", poll_seconds: 30 },
-    announce: { enabled: false, armed: false, name: "HopWatch Ingest", lat: 41.617236745149356, lon: -87.19006780585231, interval_seconds: 300 },
+    announce: {
+      enabled: false, armed: false, dry_run: true,
+      name: "HopWatch Ingest", lat: 41.617236745149356, lon: -87.19006780585231, interval_seconds: 300,
+      broker_url: "mqtt://127.0.0.1:1883", topic: "meshcore/US/IN/VPZ/advert",
+    },
     bridge: { enabled: false, armed: false },
   };
   let meshcoreNodeCount = 0;
@@ -185,10 +189,13 @@ export default async function AdminSettingsPage() {
       announce: {
         enabled: Boolean((eff as any).meshcore?.announce?.enabled),
         armed: Boolean((eff as any).meshcore?.announce?.armed),
+        dry_run: (eff as any).meshcore?.announce?.dry_run !== false,
         name: String((eff as any).meshcore?.announce?.name ?? meshcoreConfig.announce.name),
         lat: Number((eff as any).meshcore?.announce?.lat ?? meshcoreConfig.announce.lat),
         lon: Number((eff as any).meshcore?.announce?.lon ?? meshcoreConfig.announce.lon),
         interval_seconds: Number((eff as any).meshcore?.announce?.interval_seconds ?? meshcoreConfig.announce.interval_seconds),
+        broker_url: String((eff as any).meshcore?.announce?.broker_url ?? meshcoreConfig.announce.broker_url),
+        topic: String((eff as any).meshcore?.announce?.topic ?? meshcoreConfig.announce.topic),
       },
       bridge: {
         enabled: Boolean((eff as any).meshcore?.bridge?.enabled),

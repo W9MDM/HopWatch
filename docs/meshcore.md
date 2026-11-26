@@ -158,8 +158,20 @@ Shared localStorage keys add:
 - **Phase 2:** native MeshCore MQTT ingest. Topic parser + packet decoder once
   meshpi2 is uplinking so a real sample is available. ChiMesh and OKIMesh
   wired as additional `mc_broker` rows once endpoints are known.
-- **Phase 3:** armed MQTT-only announcement via an outbox table that mirrors
-  `tx_outbox` (arm toggle, rate limit, audit log). No RF path; no spoofing.
+- **Phase 3 (shipped):** signed ed25519 MeshCore ADVERT composer, keypair in
+  `mc_identity` (private seed AES-256-GCM encrypted at rest per Rule 6), and a
+  publisher that writes the raw advert bytes to a configured MQTT broker. Three
+  gates in series: `announce.enabled` schedules the job, `announce.armed`
+  permits real publishes, `announce.dry_run` (default on) composes and logs but
+  does not publish. An un-armed announce is always dry-run. Every attempt
+  (sent, dry_run, error) is recorded in `mc_announce_log` with the broker URL,
+  topic, packet size, and any error. Admin UI in `/admin/settings -> MeshCore`
+  surfaces the current public key, a Regenerate keypair button, a Send test
+  announce now button, and the last 10 log rows. No RF path; the ADVERT is
+  always signed by HopWatch's own key (no spoofing). The ADVERT follows the
+  official MeshCore payload layout at https://docs.meshcore.io/payloads/
+  (pubkey 32 + timestamp u32 LE + ed25519 signature 64 + appdata), wrapped as
+  a FLOOD ADVERT packet (header 0x11, path_len 0).
 
 ## What this does not do
 

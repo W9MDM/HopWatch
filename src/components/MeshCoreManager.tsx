@@ -7,8 +7,22 @@ const inputCls = "h-9 w-full rounded-md border border-line bg-raised px-3 text-[
 interface McConfig {
   enabled: boolean;
   corescope: { enabled: boolean; url: string; poll_seconds: number };
-  announce: { enabled: boolean; armed: boolean; name: string; lat: number; lon: number; interval_seconds: number };
+  announce: {
+    enabled: boolean; armed: boolean; dry_run: boolean;
+    name: string; lat: number; lon: number; interval_seconds: number;
+    broker_url: string; topic: string;
+  };
   bridge: { enabled: boolean; armed: boolean };
+}
+
+interface AnnounceLogRow {
+  sent_at: string; broker_url: string; topic: string; packet_bytes: number; dry_run: number;
+  outcome: string; error_message: string | null;
+}
+
+interface AnnounceState {
+  identity: { pubkey: string; created_at: string } | null;
+  log: AnnounceLogRow[];
 }
 
 // Settings -> MeshCore. Edits meshcore.* in config_overrides. Phase 1b: master switch, CoreScope
@@ -87,11 +101,12 @@ export function MeshCoreManager({ initial, initialNodeCount }: { initial: McConf
       <fieldset className="space-y-3 rounded-md border border-line p-3">
         <legend className="px-1 text-[12px] text-ink-faint">Ingest announce (MQTT only, Phase 3)</legend>
         <p className="text-[12px] text-ink-faint">
-          The announce does not transmit yet. These settings are recorded and used by the Phase 3
-          publisher, which goes through a dedicated outbox with its own arm gate (Rule 2). Nothing
-          publishes until that publisher ships AND the toggles below are both on.
+          Publish a signed MeshCore ADVERT identifying this HopWatch ingest so peer observers see
+          it on their maps. Off by default. Three gates in series: <code>enabled</code> schedules
+          the job, <code>armed</code> permits real publishes, <code>dry_run</code> (default on)
+          composes and logs but does not actually publish. An un-armed announce is always dry-run.
         </p>
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-4 flex-wrap">
           <label className="flex items-center gap-2 text-[13px] text-ink">
             <input type="checkbox" checked={c.announce.enabled} disabled={!c.enabled}
                    onChange={(e) => set("announce", { enabled: e.target.checked })} />
@@ -101,6 +116,11 @@ export function MeshCoreManager({ initial, initialNodeCount }: { initial: McConf
             <input type="checkbox" checked={c.announce.armed} disabled={!c.announce.enabled}
                    onChange={(e) => set("announce", { armed: e.target.checked })} />
             Armed (hard gate)
+          </label>
+          <label className="flex items-center gap-2 text-[13px] text-ink">
+            <input type="checkbox" checked={c.announce.dry_run} disabled={!c.announce.armed}
+                   onChange={(e) => set("announce", { dry_run: e.target.checked })} />
+            Dry run (log only, do not publish)
           </label>
         </div>
         <div className="grid gap-3 sm:grid-cols-4">
@@ -113,11 +133,20 @@ export function MeshCoreManager({ initial, initialNodeCount }: { initial: McConf
           <label className="space-y-1"><span className="block stat-label">Longitude</span>
             <input type="number" step="0.000001" value={c.announce.lon} disabled={!c.announce.enabled}
                    onChange={(e) => set("announce", { lon: Number(e.target.value) || 0 })} className={inputCls} /></label>
-          <label className="space-y-1"><span className="block stat-label">Interval (seconds)</span>
+          <label className="space-y-1"><span className="block stat-label">Interval (seconds, min 60)</span>
             <input type="number" min={60} value={c.announce.interval_seconds} disabled={!c.announce.enabled}
                    onChange={(e) => set("announce", { interval_seconds: Math.max(60, Number(e.target.value) || 300) })}
                    className={inputCls} /></label>
+          <label className="space-y-1 sm:col-span-2"><span className="block stat-label">Broker URL</span>
+            <input value={c.announce.broker_url} disabled={!c.announce.enabled}
+                   onChange={(e) => set("announce", { broker_url: e.target.value })}
+                   className={inputCls} placeholder="mqtt://127.0.0.1:1883" /></label>
+          <label className="space-y-1 sm:col-span-2"><span className="block stat-label">Topic</span>
+            <input value={c.announce.topic} disabled={!c.announce.enabled}
+                   onChange={(e) => set("announce", { topic: e.target.value })}
+                   className={inputCls} placeholder="meshcore/US/IN/VPZ/advert" /></label>
         </div>
+        <AnnounceOps enabled={c.enabled} />
       </fieldset>
 
       <div className="flex items-center gap-3">
@@ -126,5 +155,92 @@ export function MeshCoreManager({ initial, initialNodeCount }: { initial: McConf
         {err && <span className="text-[12px] text-accent-strong">{err}</span>}
       </div>
     </section>
+  );
+}
+
+// Announce identity + test runner + audit log. Lives inside the MeshCoreManager fieldset so the
+// admin can see the public key, trigger a one-shot send, and watch the log light up without
+// leaving the tab.
+function AnnounceOps({ enabled }: { enabled: boolean }) {
+  const [state, setState] = useState<AnnounceState>({ identity: null, log: [] });
+  const [busy, setBusy] = useState<string | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  const refresh = async () => {
+    try {
+      const r = await fetch("/api/v1/admin/meshcore/announce");
+      if (r.ok) setState((await r.json()) as AnnounceState);
+    } catch { /* ignore */ }
+  };
+
+  useEffect(() => { void refresh(); }, []);
+  useEffect(() => {
+    if (!enabled) return;
+    const t = setInterval(() => { void refresh(); }, 15_000);
+    return () => clearInterval(t);
+  }, [enabled]);
+
+  async function act(action: "regenerate" | "test") {
+    setBusy(action); setMsg(null); setErr(null);
+    try {
+      const r = await fetch("/api/v1/admin/meshcore/announce", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action }),
+      });
+      const body = (await r.json().catch(() => ({}))) as Record<string, unknown>;
+      if (r.ok) setMsg(action === "regenerate"
+        ? `New keypair generated (pubkey ${String(body.pubkey ?? "").slice(0, 16)}...)`
+        : `Announce ${String(body.outcome ?? "?")} ${body.bytes ?? 0}B to ${body.topic ?? ""}${body.error ? ` - ${body.error}` : ""}`);
+      else setErr(String((body as { error?: string }).error ?? "action failed"));
+      await refresh();
+    } finally { setBusy(null); }
+  }
+
+  const ageStr = (iso: string) => {
+    const ms = Date.now() - new Date(iso.replace(" ", "T") + "Z").getTime();
+    const s = Math.max(0, Math.floor(ms / 1000));
+    if (s < 60) return `${s}s ago`;
+    if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+    if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+    return `${Math.floor(s / 86400)}d ago`;
+  };
+
+  return (
+    <div className="space-y-3 border-t border-line pt-3">
+      <div className="text-[12px] text-ink-faint">
+        Ingest identity keypair (ed25519).{" "}
+        {state.identity ? (
+          <>Public key <code className="mono">{state.identity.pubkey.slice(0, 16)}...</code>, created {ageStr(state.identity.created_at)}.</>
+        ) : "Not generated yet; the worker creates one on the first announce."}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className="btn h-8 px-3 text-[12px]" onClick={() => void act("regenerate")} disabled={!!busy}>
+          {busy === "regenerate" ? "Generating..." : state.identity ? "Regenerate keypair" : "Generate keypair"}
+        </button>
+        <button type="button" className="btn btn-primary h-8 px-3 text-[12px]" onClick={() => void act("test")} disabled={!!busy || !enabled}>
+          {busy === "test" ? "Sending..." : "Send test announce now"}
+        </button>
+        {msg && <span className="text-[12px] text-ok">{msg}</span>}
+        {err && <span className="text-[12px] text-accent-strong">{err}</span>}
+      </div>
+      {state.log.length > 0 && (
+        <div className="space-y-1 text-[12px]">
+          <div className="stat-label">Recent announces</div>
+          <ul className="space-y-0.5">
+            {state.log.slice(0, 10).map((r, i) => (
+              <li key={i} className="flex gap-3">
+                <span className="text-ink-faint w-16">{ageStr(r.sent_at)}</span>
+                <span className={r.outcome === "sent" ? "text-ok" : r.outcome === "dry_run" ? "text-ink-mute" : "text-accent-strong"}>
+                  {r.outcome}
+                </span>
+                <span className="text-ink-faint">{r.packet_bytes}B</span>
+                <code className="mono text-ink-mute truncate">{r.topic}</code>
+                {r.error_message && <span className="text-accent-strong truncate">{r.error_message}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
   );
 }

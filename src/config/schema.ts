@@ -929,12 +929,23 @@ export const configSchema = z.object({
           // Hard arm gate (Rule 2): enabled sets up the schedule, armed is what actually
           // publishes. Disarming is the kill switch for the announce.
           armed: z.boolean().default(false),
+          // Dry run runs the full pipeline (compose, sign, log) but does not actually publish.
+          // Useful for validating the advert bytes against CoreScope or sniffers without touching
+          // the mesh. An un-armed announce is ALWAYS dry-run regardless of this flag.
+          dry_run: z.boolean().default(true),
           name: z.string().default("HopWatch Ingest"),
           // Virtual node location for the announce. Published lat/lon so peer brokers can
           // place the ingest on their maps. Defaults to the configured ingest site.
           lat: z.number().default(41.617236745149356),
           lon: z.number().default(-87.19006780585231),
           interval_seconds: z.number().int().positive().default(300),
+          // The MQTT broker to publish to. Defaults to the local mosquitto on the HopWatch host
+          // so an announce on a fresh install reaches CoreScope without additional configuration.
+          // Once peer broker endpoints (ChiMesh, OKIMesh) are known, point this at them.
+          broker_url: z.string().default("mqtt://127.0.0.1:1883"),
+          // Topic the advert is published to. MeshCore brokers vary; the default puts us under
+          // our own region (IATA VPZ) so a peer that subscribes to meshcore/US/IN/# hears it.
+          topic: z.string().default("meshcore/US/IN/VPZ/advert"),
         })
         .default({}),
       bridge: z

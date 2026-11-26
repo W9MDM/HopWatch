@@ -522,10 +522,13 @@ follow-up commits.
 | `meshcore.corescope.poll_seconds` | `30` | Poll interval. CoreScope's node set changes slowly, so there is no point going faster. |
 | `meshcore.announce.enabled` | `false` | Enable the MQTT-only "ingest identity" advert. Does not transmit on RF. |
 | `meshcore.announce.armed` | `false` | Hard arm gate (Rule 2). `enabled` sets up the schedule, `armed` is what actually publishes. Disarming is the kill switch. |
-| `meshcore.announce.name` | `"HopWatch Ingest"` | Human-readable name published in the NodeInfo-equivalent so peers can label the ingest on their maps. Change it per deployment in `/admin/meshcore`. |
-| `meshcore.announce.lat` | `41.617236745149356` | Virtual node latitude. |
+| `meshcore.announce.dry_run` | `true` | Compose and log the advert but do not publish. An un-armed announce is ALWAYS a dry run regardless of this flag; set `armed=true` and `dry_run=false` to publish for real. |
+| `meshcore.announce.name` | `"HopWatch Ingest"` | Human-readable name published in the ADVERT appdata so peers can label the ingest on their maps. Change it per deployment in `/admin/settings -> MeshCore`. |
+| `meshcore.announce.lat` | `41.617236745149356` | Virtual node latitude (decimal degrees; scaled to int32 LE x 1e6 on the wire per the MeshCore ADVERT spec). |
 | `meshcore.announce.lon` | `-87.19006780585231` | Virtual node longitude. |
-| `meshcore.announce.interval_seconds` | `300` | Cadence of the advert. |
+| `meshcore.announce.interval_seconds` | `300` | Cadence of the advert (minimum 60s, floored to the worker's fast loop). |
+| `meshcore.announce.broker_url` | `"mqtt://127.0.0.1:1883"` | The MQTT broker the ADVERT publishes to. Defaults to the local mosquitto so a fresh install reaches CoreScope without additional configuration. Once ChiMesh or OKIMesh broker endpoints are known, point this at them. |
+| `meshcore.announce.topic` | `"meshcore/US/IN/VPZ/advert"` | MQTT topic the ADVERT publishes to. Peer brokers use their own conventions; pick one their subscribers hear. |
 | `meshcore.bridge.enabled` | `false` | Enable a MeshCore-side federation bridge between configured peer brokers. |
 | `meshcore.bridge.armed` | `false` | Hard arm gate; same pattern as `announce.armed`. |
 
