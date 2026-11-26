@@ -111,11 +111,20 @@ function jitteredPositions(nodes: MapNode[]): Map<number, [number, number]> {
   return out;
 }
 
-export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClaim = false, defaultMaxAgeMin = 0, defaultCenter = null, comparison = [], canCompare = false }: {
+// MeshCore nodes rendered on the same canvas as the Meshtastic layer, so an operator can see
+// both networks at once. Shape (hexagon) encodes the network; the colour is a fixed MeshCore
+// orange rather than the Meshtastic hop scale, because MeshCore adverts do not carry a hop count.
+export interface MeshCoreMapNode {
+  pubkey: string; name: string | null; role: string | null;
+  lat: number; lon: number; last_heard: string | null;
+}
+
+export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClaim = false, defaultMaxAgeMin = 0, defaultCenter = null, comparison = [], canCompare = false, meshcoreNodes = [] }: {
   nodes: MapNode[]; links: MapLink[]; tile: TileConfig;
   brokers: string[]; channels: string[]; filter: Filter; canClaim?: boolean; defaultMaxAgeMin?: number;
   defaultCenter?: { lat: number; lon: number; zoom: number } | null;
   comparison?: LinkComparison[]; canCompare?: boolean;
+  meshcoreNodes?: MeshCoreMapNode[];
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const router = useRouter();
@@ -136,6 +145,9 @@ export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClai
   const [linkTypes, setLinkTypes] = useState<LinkTypes>(DEFAULT_LINK_TYPES);
   // Terrain-vs-measured overlay (link-budget module only). Off by default; opt-in like other layers.
   const [showCompare, setShowCompare] = useState(false);
+  // MeshCore overlay. Controlled by a persistent localStorage toggle; defaults on when the server
+  // passes any meshcore nodes, off otherwise so a Meshtastic-only install shows no extra chrome.
+  const [showMeshCore, setShowMeshCore] = useState(meshcoreNodes.length > 0);
   const persist = (key: string, v: boolean) => { try { localStorage.setItem(key, v ? "1" : "0"); } catch { /* ignore */ } };
   const setLink = (k: keyof LinkTypes, v: boolean) => {
     setLinkTypes((prev) => { const next = { ...prev, [k]: v }; try { localStorage.setItem("hopwatch_map_linktypes", JSON.stringify(next)); } catch { /* ignore */ } return next; });
@@ -150,6 +162,9 @@ export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClai
     if (localStorage.getItem("hopwatch_map_accuracy") === "0") setShowAccuracy(false);
     if (localStorage.getItem("hopwatch_map_rfonly") === "1") setRfOnly(true);
     if (localStorage.getItem("hopwatch_map_compare") === "1") setShowCompare(true);
+    const mcPref = localStorage.getItem("hopwatch_map_show_meshcore");
+    if (mcPref === "0") setShowMeshCore(false);
+    else if (mcPref === "1") setShowMeshCore(true);
     // Max-age is not persisted per-browser: the admin-configured default is authoritative and
     // the slider is a live, non-sticky adjustment (see defaultMaxAgeMin).
     try {
@@ -363,13 +378,49 @@ export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClai
         elm.addEventListener("click", () => router.push(`/nodes/${n.node_id}`));
         markers.push(new maplibregl.Marker({ element: elm, anchor: "center" }).setLngLat(c).addTo(map));
       }
+
+      // MeshCore layer: hexagon markers in a fixed orange. Rendered after the Meshtastic layer so
+      // overlapping nodes stay legible; a MeshCore marker sits beside its nearest Meshtastic one
+      // rather than on top. No link lines (MeshCore adverts carry no edges). Skipped silently when
+      // showMeshCore is false or no meshcore nodes were supplied.
+      if (showMeshCore) {
+        const mcColor = "#f97316"; // orange-500
+        for (const m of meshcoreNodes) {
+          if (typeof m.lat !== "number" || typeof m.lon !== "number") continue;
+          const c: [number, number] = [m.lon, m.lat];
+          const name = m.name ?? m.pubkey.slice(0, 8);
+          const elm = document.createElement("div");
+          elm.style.cssText = `width:18px;height:18px;background:${mcColor};clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);cursor:pointer;box-shadow:0 0 0 1px ${dark ? "#0b0b0a" : "#ffffff"},0 0 6px rgba(249,115,22,.6)`;
+          elm.title = `${name} (MeshCore ${m.role ?? "node"})`;
+          if (labels) {
+            const label = document.createElement("div");
+            label.textContent = name;
+            label.style.cssText = `position:absolute;top:20px;left:50%;transform:translateX(-50%);font:600 11px system-ui;color:${mcColor};text-shadow:${dark ? "0 1px 2px #000" : "0 1px 2px #fff"};white-space:nowrap;pointer-events:none`;
+            elm.style.position = "relative";
+            elm.appendChild(label);
+          }
+          const html =
+            `<div style="font:12px 'Segoe UI',system-ui;min-width:220px;background:${popBg};color:${popText};border:1px solid ${mcColor};border-radius:8px;padding:9px 11px;box-shadow:0 4px 14px rgba(0,0,0,.5)">` +
+            `<div style="font-weight:700;font-size:11px;letter-spacing:.06em;color:${mcColor}">MESHCORE</div>` +
+            `<div style="font-weight:700;font-size:13px;margin-top:2px">${esc(name)}</div>` +
+            `<div style="color:${popFaint};font-family:monospace;font-size:10px;margin-bottom:6px;word-break:break-all">${esc(m.pubkey)}</div>` +
+            `<div style="display:grid;gap:2px">` +
+            row("Role", esc(m.role ?? "unknown")) +
+            row("Position", `${m.lat.toFixed(4)}, ${m.lon.toFixed(4)}`) +
+            row("Last heard", ageStr(m.last_heard)) +
+            `</div></div>`;
+          elm.addEventListener("mouseenter", () => showPopup(c, html));
+          elm.addEventListener("mouseleave", scheduleClose);
+          markers.push(new maplibregl.Marker({ element: elm, anchor: "center" }).setLngLat(c).addTo(map));
+        }
+      }
     });
 
     return () => {
       for (const m of markers) m.remove();
       map.remove();
     };
-  }, [nodes, links, tile, router, dark, labels, shortNames, showEst, showAccuracy, rfOnly, ageIdx, newIdx, hopIdx, nodeType, model, linkTypes, canClaim, comparison, showCompare]);
+  }, [nodes, links, tile, router, dark, labels, shortNames, showEst, showAccuracy, rfOnly, ageIdx, newIdx, hopIdx, nodeType, model, linkTypes, canClaim, comparison, showCompare, meshcoreNodes, showMeshCore]);
 
   const ctl = (active: boolean) => cn("rounded-md border px-3 py-1 text-[12px] font-medium shadow",
     dark ? "border-line-strong bg-surface text-ink" : "border-neutral-300 bg-white text-neutral-900", !active && "opacity-70");
@@ -389,6 +440,9 @@ export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClai
     // Terrain-vs-measured overlay: only offered to viewers whose role grants the link-budget module,
     // since it exposes terrain-derived data.
     ...(canCompare ? [{ key: "cmp", label: "Terrain vs measured", checked: showCompare, onChange: (v: boolean) => { setShowCompare(v); persist("hopwatch_map_compare", v); } }] : []),
+    // MeshCore layer: only offered when the server actually supplied MeshCore nodes, so a
+    // Meshtastic-only install (meshcore.enabled=false) sees no extra chrome.
+    ...(meshcoreNodes.length > 0 ? [{ key: "mc", label: `MeshCore (${meshcoreNodes.length})`, checked: showMeshCore, onChange: (v: boolean) => { setShowMeshCore(v); persist("hopwatch_map_show_meshcore", v); } }] : []),
   ];
 
   function applyFilter(next: Filter) {

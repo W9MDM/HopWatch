@@ -147,10 +147,14 @@ Shared localStorage keys add:
   public `GET /api/v1/mc/nodes` API, admin MeshCore tab in `/admin/settings`
   with master switch + CoreScope target + announce identity fields. The
   announce still does not transmit; Phase 3 ships the publisher.
-- **Phase 1c (next):** map overlay. `MeshMap` grows a `meshcoreNodes` prop
-  rendered as hexagon markers with the shared hop colour scale, a
-  "Networks: [x] Meshtastic [x] MeshCore" control row above the map, and a
-  "Shape: o Meshtastic / hex MeshCore" legend row.
+- **Phase 1c (shipped):** map overlay on `/map`. `MeshMap` takes an optional
+  `meshcoreNodes` prop (nodes with GPS positions from `mc_node`) and renders
+  each as an orange hexagon with a MeshCore-labelled popup. A `MeshCore (N)`
+  checkbox joins the existing control row (shown only when the server supplies
+  MeshCore nodes, so a Meshtastic-only install sees no extra chrome). The map
+  now renders when either network has nodes; "no node positions" only appears
+  when both are empty. Hexagon is fixed orange rather than the hop colour scale
+  because MeshCore adverts carry no hop count.
 - **Phase 2:** native MeshCore MQTT ingest. Topic parser + packet decoder once
   meshpi2 is uplinking so a real sample is available. ChiMesh and OKIMesh
   wired as additional `mc_broker` rows once endpoints are known.

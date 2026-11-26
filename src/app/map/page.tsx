@@ -3,7 +3,8 @@ import { getMapData, getEstimatedMapNodes, distinctBrokers, getLinkComparison, t
 import { distinctChannels } from "../../db/settings.ts";
 import { effectiveConfig } from "../../db/appsettings.ts";
 import { DbError } from "../../components/DbError.tsx";
-import { MeshMap } from "../../components/MeshMap.tsx";
+import { MeshMap, type MeshCoreMapNode } from "../../components/MeshMap.tsx";
+import { query } from "../../db/client.ts";
 import { cookies } from "next/headers";
 import { verifySession, SESSION_COOKIE } from "../../auth/session.ts";
 import { pageAccess } from "../../auth/rbac.ts";
@@ -77,6 +78,26 @@ export default async function MapPage({ searchParams }: { searchParams: Promise<
   let comparison: LinkComparison[] = [];
   if (canCompare) { try { comparison = await getLinkComparison(); } catch { /* overlay stays empty */ } }
 
+  // MeshCore overlay (opt-in). Fetched server-side so a Meshtastic-only install (no meshcore
+  // config, no mc_node table) takes no round trip and renders exactly as before. The MeshMap
+  // only shows the control + hexagons when this array is non-empty.
+  let meshcoreNodes: MeshCoreMapNode[] = [];
+  try {
+    const cfg = await effectiveConfig();
+    const mc = (cfg as unknown as { meshcore?: { enabled?: boolean } }).meshcore;
+    if (mc?.enabled) {
+      const rows = await query<{ pubkey: string; name: string | null; role: string | null; lat: number | null; lon: number | null; last_heard: string | null }>(
+        `SELECT pubkey, name, role, lat, lon, last_heard FROM mc_node
+          WHERE lat IS NOT NULL AND lon IS NOT NULL
+          ORDER BY last_heard DESC LIMIT 2000`,
+      );
+      meshcoreNodes = rows.map((r) => ({
+        pubkey: r.pubkey, name: r.name, role: r.role,
+        lat: Number(r.lat), lon: Number(r.lon), last_heard: r.last_heard,
+      }));
+    }
+  } catch { /* meshcore layer simply not rendered if the table is absent */ }
+
   return (
     <div className="space-y-4">
       <MapIntroBanner />
@@ -96,10 +117,10 @@ export default async function MapPage({ searchParams }: { searchParams: Promise<
           )}
         </div>
       </div>
-      {nodes.length === 0 ? (
+      {nodes.length === 0 && meshcoreNodes.length === 0 ? (
         <div className="card text-ink-faint">No node positions received yet.</div>
       ) : (
-        <MeshMap nodes={nodes} links={real.links} tile={await mapTiles()} brokers={brokers} channels={channels} filter={filter} canClaim={canClaim} defaultMaxAgeMin={maxAgeMin} defaultCenter={center} comparison={comparison} canCompare={canCompare} />
+        <MeshMap nodes={nodes} links={real.links} tile={await mapTiles()} brokers={brokers} channels={channels} filter={filter} canClaim={canClaim} defaultMaxAgeMin={maxAgeMin} defaultCenter={center} comparison={comparison} canCompare={canCompare} meshcoreNodes={meshcoreNodes} />
       )}
     </div>
   );
