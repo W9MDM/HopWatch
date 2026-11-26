@@ -7,7 +7,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { cn } from "../lib/cn.ts";
 import { portName, PORT_NAMES } from "../meshtastic/portnum.ts";
 import { formatNodeId } from "../meshtastic/types.ts";
-import { buildNodeElement, DARK_TILES, DARK_ATTRIB, estColor, NODE_TYPES, matchesNodeType } from "../lib/mapicons.ts";
+import { buildNodeElement, DARK_TILES, DARK_ATTRIB, estColor, NODE_TYPES, matchesNodeType, matchesModel, modelOptions, readModelParam, writeModelParam, type ModelOption } from "../lib/mapicons.ts";
 import { circlePolygon } from "../lib/geo.ts";
 import { MapLegend } from "./MapLegend.tsx";
 import { MapLayersPanel, AGE_STEPS, withinAge, ageStepForMinutes } from "./MapLayersPanel.tsx";
@@ -79,6 +79,8 @@ export function LiveMap({ cfg, tile, replayRoute, defaultBroker, defaultChannel,
   const [animations, setAnimations] = useState(true);
   const [ageIdx, setAgeIdx] = useState(ageStepForMinutes(defaultMaxAgeMin));
   const [nodeType, setNodeType] = useState("all");
+  const [model, setModel] = useState(""); // hardware model; "" = all (URL ?model=, see mapicons)
+  const [models, setModels] = useState<ModelOption[]>([]);
   const [brokerList, setBrokerList] = useState<string[]>([]);
   const [filters, setFilters] = useState({ port: "", channel: defaultChannel ?? "", gateway: "", broker: defaultBroker ?? "", directOnly: false });
   const persist = (key: string, v: boolean) => { try { localStorage.setItem(key, v ? "1" : "0"); } catch { /* ignore */ } };
@@ -125,6 +127,7 @@ export function LiveMap({ cfg, tile, replayRoute, defaultBroker, defaultChannel,
     // the slider is a live, non-sticky adjustment (see defaultMaxAgeMin).
     const nt = localStorage.getItem("hopwatch_map_type");
     if (nt) setNodeType(nt);
+    setModel(readModelParam());
   }, []);
 
   // Broker/gateway/RF-only filters: show/hide existing node markers, without rebuilding
@@ -202,6 +205,7 @@ export function LiveMap({ cfg, tile, replayRoute, defaultBroker, defaultChannel,
       s.relay = buildRelayResolver(data.nodes.map((n) => ({ id: n.node_id })));
       setStats({ nodes: data.nodes.length });
       setBrokerList(data.brokers ?? []);
+      setModels(modelOptions(data.nodes.map((n) => n.hw_model)));
 
       // Inferred topology underlay (dashed, dim).
       const inferredFeatures = data.inferred
@@ -274,6 +278,7 @@ export function LiveMap({ cfg, tile, replayRoute, defaultBroker, defaultChannel,
         const m = s.meta.get(id);
         if (!withinAge(m?.last_seen_at ?? null, maxMin)) continue;
         if (!matchesNodeType(m?.role ?? null, !!m?.is_gateway, nodeType)) continue;
+        if (!matchesModel(m?.hw_model, model)) continue;
         const name = m?.name ?? formatNodeId(id);
         const labelName = shortNames ? (m?.shortName ?? name) : name;
         const elm = buildNodeElement({ name: labelName, role: m?.role ?? null, isGateway: !!m?.is_gateway, hops: m?.hops, dark, showLabel: labels });
@@ -319,7 +324,7 @@ export function LiveMap({ cfg, tile, replayRoute, defaultBroker, defaultChannel,
       // Estimated (non-GPS) positions: translucent confidence circles + dashed markers. These must
       // honour the node-type (role) filter too, exactly like the real nodes above and the coverage
       // map; otherwise a "routers" filter still drew every estimated node regardless of its role.
-      const estimates = (showEst ? (data.estimates ?? []) : []).filter((n) => matchesNodeType(n.role, false, nodeType));
+      const estimates = (showEst ? (data.estimates ?? []) : []).filter((n) => matchesNodeType(n.role, false, nodeType) && matchesModel(n.hw_model, model));
       const estCircles = (showAccuracy ? estimates : []).map((n) => ({
         type: "Feature" as const,
         geometry: { type: "Polygon" as const, coordinates: [circlePolygon({ lat: n.latitude, lon: n.longitude }, n.confidence_radius_m)] },
@@ -481,7 +486,7 @@ export function LiveMap({ cfg, tile, replayRoute, defaultBroker, defaultChannel,
       map.remove();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dark, labels, shortNames, showEst, showAccuracy, showInferred, ageIdx, nodeType, canClaim, filters.broker]);
+  }, [dark, labels, shortNames, showEst, showAccuracy, showInferred, ageIdx, nodeType, model, canClaim, filters.broker]);
 
   const gatewayOptions = Array.from(st.current.meta.entries())
     .filter(([, m]) => m.is_gateway)
@@ -514,6 +519,11 @@ export function LiveMap({ cfg, tile, replayRoute, defaultBroker, defaultChannel,
       <div className="flex flex-wrap items-center gap-2">
         <select className="h-8 rounded-md border border-line bg-raised px-2 text-[13px] text-ink" value={nodeType} onChange={(e) => { setNodeType(e.target.value); try { localStorage.setItem("hopwatch_map_type", e.target.value); } catch { /* ignore */ } }}>
           {NODE_TYPES.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
+        </select>
+        <select className="h-8 rounded-md border border-line bg-raised px-2 text-[13px] text-ink" value={model} onChange={(e) => { setModel(e.target.value); writeModelParam(e.target.value); }} aria-label="Hardware model">
+          <option value="">all models</option>
+          {model && !models.some((o) => o.value === model) && <option value={model}>{model} (0)</option>}
+          {models.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
         <select className="h-8 rounded-md border border-line bg-raised px-2 text-[13px] text-ink" value={filters.port} onChange={(e) => setFilters({ ...filters, port: e.target.value })}>
           <option value="">all ports</option>

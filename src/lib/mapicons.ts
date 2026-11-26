@@ -42,6 +42,40 @@ export function matchesNodeType(role: string | null, isGateway: boolean, type: s
   if (type === "client") return r === "CLIENT" || r === "CLIENT_MUTE" || (!isGateway && r !== "REPEATER" && r !== "ROUTER" && r !== "ROUTER_CLIENT");
   return true;
 }
+
+// Hardware-model filter shared by the node maps (/map, /livemap, /coverage). "" means every
+// model; UNKNOWN_MODEL matches nodes that never reported one. The choice lives in the URL
+// (?model=STATION_G2) rather than localStorage, so a filtered view is a shareable link and a
+// later visit is not silently narrowed to one model.
+export const UNKNOWN_MODEL = "unknown";
+export function matchesModel(hw: string | null | undefined, model: string): boolean {
+  if (!model) return true;
+  if (model === UNKNOWN_MODEL) return !hw;
+  return hw === model;
+}
+export interface ModelOption { value: string; label: string; count: number }
+// Dropdown options with node counts, most common first; "unknown" last.
+export function modelOptions(hws: Array<string | null | undefined>): ModelOption[] {
+  const counts = new Map<string, number>();
+  let unknown = 0;
+  for (const hw of hws) {
+    if (hw) counts.set(hw, (counts.get(hw) ?? 0) + 1);
+    else unknown++;
+  }
+  const opts = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([value, count]) => ({ value, label: `${value} (${count})`, count }));
+  if (unknown > 0) opts.push({ value: UNKNOWN_MODEL, label: `unknown model (${unknown})`, count: unknown });
+  return opts;
+}
+export function readModelParam(): string {
+  if (typeof window === "undefined") return "";
+  return new URLSearchParams(window.location.search).get("model") ?? "";
+}
+export function writeModelParam(model: string): void {
+  if (typeof window === "undefined") return;
+  const url = new URL(window.location.href);
+  if (model) url.searchParams.set("model", model); else url.searchParams.delete("model");
+  window.history.replaceState(window.history.state, "", url);
+}
 export function hopLabel(hops: number | null | undefined): string {
   if (hops === null || hops === undefined || hops < 0) return "";
   return hops >= 7 ? "7+" : String(hops);

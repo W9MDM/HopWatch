@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { formatNodeId } from "../meshtastic/types.ts";
-import { DARK_TILES, DARK_ATTRIB, estColor, buildNodeElement, NODE_TYPES, matchesNodeType } from "../lib/mapicons.ts";
+import { DARK_TILES, DARK_ATTRIB, estColor, buildNodeElement, NODE_TYPES, matchesNodeType, matchesModel, modelOptions, readModelParam, writeModelParam } from "../lib/mapicons.ts";
 import { circlePolygon } from "../lib/geo.ts";
 import { coverageRadiusKm, type CoverageParams } from "../lib/coverage.ts";
 import { MapLayersPanel, NEW_STEPS, isNewWithin } from "./MapLayersPanel.tsx";
@@ -13,14 +13,14 @@ import { cn } from "../lib/cn.ts";
 
 export interface CoverageHeard { gateway_id: number; name: string | null; broker: string | null; status: string; rssi: number | null }
 export interface CoverageNode {
-  node_id: number; long_name: string | null; short_name: string | null; role: string | null; is_gateway: number;
+  node_id: number; long_name: string | null; short_name: string | null; role: string | null; hw_model: string | null; is_gateway: number;
   latitude: number; longitude: number; direct_gateways: number; best_rssi: number | null;
   altitude_m: number | null; rf_height_m: number | null; rf_eirp_dbm: number | null; rf_antenna_dbi: number | null;
   first_seen_at: string | null;
   heard_by?: CoverageHeard[];
 }
 export interface CoverageEstimate {
-  node_id: number; long_name: string | null; short_name: string | null; role: string | null;
+  node_id: number; long_name: string | null; short_name: string | null; role: string | null; hw_model: string | null;
   latitude: number; longitude: number; confidence_radius_m: number; method_tier: number;
   receiver_count: number; possibly_mobile: number;
 }
@@ -55,6 +55,8 @@ export function CoverageMap({ nodes, tile, brokers, channels, filter, estimates,
   // i.e. nodes present only via their own MQTT uplink. heard_by is the RF link roster.
   const [rfOnly, setRfOnly] = useState(false);
   const [nodeType, setNodeType] = useState("all");
+  const [model, setModel] = useState(""); // hardware model; "" = all (URL ?model=, see mapicons)
+  const models = useMemo(() => modelOptions([...nodes.map((n) => n.hw_model), ...estimates.map((e) => e.hw_model)]), [nodes, estimates]);
   const [newIdx, setNewIdx] = useState(0); // "New nodes" filter (first-seen window); 0 = Off
   const setNew = (i: number) => { setNewIdx(i); try { localStorage.setItem("hopwatch_map_newnodes", String(i)); } catch { /* ignore */ } };
   const persist = (key: string, v: boolean) => { try { localStorage.setItem(key, v ? "1" : "0"); } catch { /* ignore */ } };
@@ -68,6 +70,7 @@ export function CoverageMap({ nodes, tile, brokers, channels, filter, estimates,
     if (localStorage.getItem("hopwatch_map_rfonly") === "1") setRfOnly(true);
     const nt = localStorage.getItem("hopwatch_map_type");
     if (nt) setNodeType(nt);
+    setModel(readModelParam());
     const ni = Number(localStorage.getItem("hopwatch_map_newnodes"));
     if (Number.isInteger(ni) && ni > 0 && ni < NEW_STEPS.length) setNewIdx(ni);
   }, []);
@@ -76,8 +79,8 @@ export function CoverageMap({ nodes, tile, brokers, channels, filter, estimates,
     const el = ref.current;
     if (!el) return;
     const newHours = NEW_STEPS[newIdx]!.hours;
-    const typedNodes = nodes.filter((n) => matchesNodeType(n.role, !!n.is_gateway, nodeType) && isNewWithin(n.first_seen_at, newHours) && (!rfOnly || (n.heard_by?.length ?? 0) > 0));
-    const typedEst = estimates.filter((e) => matchesNodeType(e.role, false, nodeType));
+    const typedNodes = nodes.filter((n) => matchesNodeType(n.role, !!n.is_gateway, nodeType) && matchesModel(n.hw_model, model) && isNewWithin(n.first_seen_at, newHours) && (!rfOnly || (n.heard_by?.length ?? 0) > 0));
+    const typedEst = estimates.filter((e) => matchesNodeType(e.role, false, nodeType) && matchesModel(e.hw_model, model));
     const start = typedNodes[0] ?? typedEst[0] ?? nodes[0] ?? estimates[0];
     const base = dark ? { url: tile.darkUrl ?? DARK_TILES, attribution: tile.darkAttribution ?? DARK_ATTRIB } : { url: tile.url, attribution: tile.attribution };
     const map = new maplibregl.Map({
@@ -221,7 +224,7 @@ export function CoverageMap({ nodes, tile, brokers, channels, filter, estimates,
     });
 
     return () => { for (const m of markers) m.remove(); map.remove(); };
-  }, [nodes, tile, dark, showEst, showAccuracy, showCoverage, rfOnly, nodeType, newIdx, estimates, router, canClaim]);
+  }, [nodes, tile, dark, showEst, showAccuracy, showCoverage, rfOnly, nodeType, model, newIdx, estimates, router, canClaim]);
 
   const ctl = (active: boolean) => cn("rounded-md border px-3 py-1 text-[12px] font-medium shadow",
     dark ? "border-line-strong bg-surface text-ink" : "border-neutral-300 bg-white text-neutral-900", !active && "opacity-70");
@@ -241,6 +244,7 @@ export function CoverageMap({ nodes, tile, brokers, channels, filter, estimates,
     const params = new URLSearchParams();
     if (next.broker) params.set("broker", next.broker);
     if (next.channelId) params.set("channel", next.channelId);
+    if (model) params.set("model", model); // keep the model filter across broker/channel changes
     router.push(`/coverage${params.toString() ? "?" + params : ""}`);
   }
 
@@ -252,6 +256,11 @@ export function CoverageMap({ nodes, tile, brokers, channels, filter, estimates,
       <div className="flex flex-wrap items-center gap-2">
         <select className={sel} value={nodeType} onChange={(e) => { setNodeType(e.target.value); try { localStorage.setItem("hopwatch_map_type", e.target.value); } catch { /* ignore */ } }}>
           {NODE_TYPES.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
+        </select>
+        <select className={sel} value={model} onChange={(e) => { setModel(e.target.value); writeModelParam(e.target.value); }} aria-label="Hardware model">
+          <option value="">all models</option>
+          {model && !models.some((o) => o.value === model) && <option value={model}>{model} (0)</option>}
+          {models.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
         <select className={sel} value={filter.broker ?? ""} onChange={(e) => applyFilter({ ...filter, broker: e.target.value || undefined })}>
           <option value="">all brokers</option>

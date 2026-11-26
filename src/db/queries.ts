@@ -69,12 +69,12 @@ export async function getBatteryForecast(nodeId: number): Promise<{ power_profil
   return rows[0] ?? null;
 }
 
-export interface CoverageNode { node_id: number; long_name: string | null; short_name: string | null; role: string | null; is_gateway: number; latitude: number; longitude: number; direct_gateways: number; best_rssi: number | null; altitude_m: number | null; rf_height_m: number | null; rf_eirp_dbm: number | null; rf_antenna_dbi: number | null; first_seen_at: string | null; heard_by?: HeardEntry[] }
+export interface CoverageNode { node_id: number; long_name: string | null; short_name: string | null; role: string | null; hw_model: string | null; is_gateway: number; latitude: number; longitude: number; direct_gateways: number; best_rssi: number | null; altitude_m: number | null; rf_height_m: number | null; rf_eirp_dbm: number | null; rf_antenna_dbi: number | null; first_seen_at: string | null; heard_by?: HeardEntry[] }
 
 export async function getCoverage(filter: MapFilter = {}): Promise<CoverageNode[]> {
   const m = packetMembership(filter);
   const nodes = await query<CoverageNode>(
-    `SELECT n.node_id, n.long_name, n.short_name, n.role, n.is_gateway, np.latitude, np.longitude, np.altitude_m,
+    `SELECT n.node_id, n.long_name, n.short_name, n.role, n.hw_model, n.is_gateway, np.latitude, np.longitude, np.altitude_m,
             n.rf_height_m, n.rf_eirp_dbm, n.rf_antenna_dbi, n.first_seen_at,
             -- Broker-scoped like /map's equivalents: on a broker-filtered view these counts must
             -- describe that broker's vantage, not every broker's.
@@ -1229,7 +1229,7 @@ export async function getEstimatedMapNodes(filter: MapFilter = {}): Promise<MapN
 }
 
 export interface EstimatedNode {
-  node_id: number; long_name: string | null; short_name: string | null; role: string | null;
+  node_id: number; long_name: string | null; short_name: string | null; role: string | null; hw_model: string | null;
   latitude: number; longitude: number; confidence_radius_m: number; method_tier: number;
   receiver_count: number; possibly_mobile: number; computed_at: string;
 }
@@ -1252,7 +1252,7 @@ export interface LiveMapData {
 // Latest estimate per node lacking a real position, shaped for the live/coverage maps.
 export async function getEstimatedNodes(): Promise<EstimatedNode[]> {
   return query<EstimatedNode>(
-    `SELECT n.node_id, n.long_name, n.short_name, n.role,
+    `SELECT n.node_id, n.long_name, n.short_name, n.role, n.hw_model,
             e.latitude, e.longitude, e.confidence_radius_m, e.method_tier,
             e.receiver_count, e.possibly_mobile, e.computed_at
      FROM ${LATEST_ESTIMATE} e

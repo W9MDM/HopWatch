@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { formatNodeId } from "../meshtastic/types.ts";
-import { buildNodeElement, DARK_TILES, DARK_ATTRIB, estColor, NODE_TYPES, matchesNodeType } from "../lib/mapicons.ts";
+import { buildNodeElement, DARK_TILES, DARK_ATTRIB, estColor, NODE_TYPES, matchesNodeType, matchesModel, modelOptions, readModelParam, writeModelParam } from "../lib/mapicons.ts";
 import { circlePolygon } from "../lib/geo.ts";
 import { MapLegend } from "./MapLegend.tsx";
 import { MapLayersPanel, AGE_STEPS, withinAge, ageStepForMinutes, NEW_STEPS, isNewWithin, HOP_STEPS, withinHops } from "./MapLayersPanel.tsx";
@@ -131,6 +131,8 @@ export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClai
   const [newIdx, setNewIdx] = useState(0); // "New nodes" filter (first-seen window); 0 = Off
   const [hopIdx, setHopIdx] = useState(HOP_STEPS.length - 1); // "Max hops"; last step = All
   const [nodeType, setNodeType] = useState("all");
+  const [model, setModel] = useState(""); // hardware model; "" = all (URL ?model=, see mapicons)
+  const models = useMemo(() => modelOptions(nodes.map((n) => n.hw_model)), [nodes]);
   const [linkTypes, setLinkTypes] = useState<LinkTypes>(DEFAULT_LINK_TYPES);
   // Terrain-vs-measured overlay (link-budget module only). Off by default; opt-in like other layers.
   const [showCompare, setShowCompare] = useState(false);
@@ -156,6 +158,7 @@ export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClai
     } catch { /* keep defaults */ }
     const nt = localStorage.getItem("hopwatch_map_type");
     if (nt) setNodeType(nt);
+    setModel(readModelParam());
     const ni = Number(localStorage.getItem("hopwatch_map_newnodes"));
     if (Number.isInteger(ni) && ni > 0 && ni < NEW_STEPS.length) setNewIdx(ni);
     const hi = Number(localStorage.getItem("hopwatch_map_maxhops"));
@@ -168,7 +171,7 @@ export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClai
     const maxMin = AGE_STEPS[ageIdx]!.min;
     const newHours = NEW_STEPS[newIdx]!.hours;
     const maxHops = HOP_STEPS[hopIdx]!.max;
-    const aged = nodes.filter((n) => withinAge(n.last_seen_at, maxMin) && isNewWithin(n.first_seen_at, newHours) && withinHops(n.hops, maxHops) && matchesNodeType(n.role, !!n.is_gateway, nodeType));
+    const aged = nodes.filter((n) => withinAge(n.last_seen_at, maxMin) && isNewWithin(n.first_seen_at, newHours) && withinHops(n.hops, maxHops) && matchesNodeType(n.role, !!n.is_gateway, nodeType) && matchesModel(n.hw_model, model));
     // RF-only applies to real-position nodes; estimated ones have their own toggle and are
     // RF-derived by construction (estimation uses direct RF receptions).
     const real = aged.filter((n) => n.position_source !== "estimated" && (!rfOnly || n.hops != null));
@@ -366,7 +369,7 @@ export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClai
       for (const m of markers) m.remove();
       map.remove();
     };
-  }, [nodes, links, tile, router, dark, labels, shortNames, showEst, showAccuracy, rfOnly, ageIdx, newIdx, hopIdx, nodeType, linkTypes, canClaim, comparison, showCompare]);
+  }, [nodes, links, tile, router, dark, labels, shortNames, showEst, showAccuracy, rfOnly, ageIdx, newIdx, hopIdx, nodeType, model, linkTypes, canClaim, comparison, showCompare]);
 
   const ctl = (active: boolean) => cn("rounded-md border px-3 py-1 text-[12px] font-medium shadow",
     dark ? "border-line-strong bg-surface text-ink" : "border-neutral-300 bg-white text-neutral-900", !active && "opacity-70");
@@ -394,6 +397,7 @@ export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClai
     const params = new URLSearchParams();
     params.set("broker", next.broker ?? "all");
     params.set("channel", next.channelId ?? "all");
+    if (model) params.set("model", model); // keep the model filter across broker/channel changes
     router.push(`/map?${params}`);
   }
 
@@ -405,6 +409,11 @@ export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClai
       <div className="flex flex-wrap items-center gap-2">
         <select className={sel} value={nodeType} onChange={(e) => { setNodeType(e.target.value); try { localStorage.setItem("hopwatch_map_type", e.target.value); } catch { /* ignore */ } }}>
           {NODE_TYPES.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
+        </select>
+        <select className={sel} value={model} onChange={(e) => { setModel(e.target.value); writeModelParam(e.target.value); }} aria-label="Hardware model">
+          <option value="">all models</option>
+          {model && !models.some((o) => o.value === model) && <option value={model}>{model} (0)</option>}
+          {models.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
         <select className={sel} value={filter.broker ?? ""} onChange={(e) => applyFilter({ ...filter, broker: e.target.value || undefined })}>
           <option value="">all brokers</option>
