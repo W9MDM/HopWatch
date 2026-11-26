@@ -520,6 +520,9 @@ follow-up commits.
 | `meshcore.corescope.enabled` | `false` | Pull MeshCore nodes from a local CoreScope instance over its REST API into `mc_node`. Fastest Phase 1 data path when meshpi2 (or another observer) already feeds CoreScope but is not yet uplinking to MQTT. |
 | `meshcore.corescope.url` | `http://127.0.0.1:3200` | CoreScope base URL. Use `127.0.0.1` when CoreScope runs on the same host; a localhost URL keeps the pull off the public network. |
 | `meshcore.corescope.poll_seconds` | `30` | Poll interval. CoreScope's node set changes slowly, so there is no point going faster. |
+| `meshcore.ingest.enabled` | `false` | Subscribe to a MeshCore MQTT broker and decode the Dutch-MeshCore JSON envelopes peers publish on `meshcore/#`. Each verified ADVERT upserts an `mc_node` row with `source=mqtt`. Idempotent; reader-only. |
+| `meshcore.ingest.broker_url` | `"mqtt://127.0.0.1:1883"` | Broker to subscribe to. Point at a peer MeshCore broker (ChiMesh, OKIMesh, DutchMeshCore, ...) to federate their nodes into HopWatch. |
+| `meshcore.ingest.topic_filter` | `"meshcore/#"` | MQTT topic filter for the subscription. The default matches the MeshCore convention. |
 | `meshcore.announce.enabled` | `false` | Enable the MQTT-only "ingest identity" advert. Does not transmit on RF. |
 | `meshcore.announce.armed` | `false` | Hard arm gate (Rule 2). `enabled` sets up the schedule, `armed` is what actually publishes. Disarming is the kill switch. |
 | `meshcore.announce.dry_run` | `true` | Compose and log the advert but do not publish. An un-armed announce is ALWAYS a dry run regardless of this flag; set `armed=true` and `dry_run=false` to publish for real. |

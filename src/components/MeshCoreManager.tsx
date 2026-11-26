@@ -7,6 +7,7 @@ const inputCls = "h-9 w-full rounded-md border border-line bg-raised px-3 text-[
 interface McConfig {
   enabled: boolean;
   corescope: { enabled: boolean; url: string; poll_seconds: number };
+  ingest: { enabled: boolean; broker_url: string; topic_filter: string };
   announce: {
     enabled: boolean; armed: boolean; dry_run: boolean;
     name: string; lat: number; lon: number; interval_seconds: number;
@@ -96,6 +97,31 @@ export function MeshCoreManager({ initial, initialNodeCount }: { initial: McConf
         <p className="text-[12px] text-ink-faint">
           Current <code>mc_node</code> row count: <strong>{nodeCount}</strong>. Updates every 10 seconds while CoreScope is enabled.
         </p>
+      </fieldset>
+
+      <fieldset className="space-y-3 rounded-md border border-line p-3">
+        <legend className="px-1 text-[12px] text-ink-faint">Native MeshCore MQTT subscriber (Phase 2)</legend>
+        <p className="text-[12px] text-ink-faint">
+          Subscribe to a MeshCore MQTT broker (ours, ChiMesh, OKIMesh, DutchMeshCore, ...) and
+          decode the ADVERTs peers publish on <code>meshcore/#</code>. Each verified ADVERT
+          upserts a row in <code>mc_node</code> with <code>source=mqtt</code>. Idempotent: the
+          same packet arriving twice is a no-op. Does not transmit; strictly a reader.
+        </p>
+        <label className="flex items-center gap-2 text-[13px] text-ink">
+          <input type="checkbox" checked={c.ingest.enabled} disabled={!c.enabled}
+                 onChange={(e) => set("ingest", { enabled: e.target.checked })} />
+          Subscribe to a MeshCore MQTT broker
+        </label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="space-y-1"><span className="block stat-label">Broker URL</span>
+            <input value={c.ingest.broker_url} disabled={!c.ingest.enabled}
+                   onChange={(e) => set("ingest", { broker_url: e.target.value })}
+                   className={inputCls} placeholder="mqtt://127.0.0.1:1883" /></label>
+          <label className="space-y-1"><span className="block stat-label">Topic filter</span>
+            <input value={c.ingest.topic_filter} disabled={!c.ingest.enabled}
+                   onChange={(e) => set("ingest", { topic_filter: e.target.value })}
+                   className={inputCls} placeholder="meshcore/#" /></label>
+        </div>
       </fieldset>
 
       <fieldset className="space-y-3 rounded-md border border-line p-3">

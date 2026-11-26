@@ -67,6 +67,7 @@ export default async function AdminSettingsPage() {
   let meshcoreConfig = {
     enabled: false,
     corescope: { enabled: false, url: "http://127.0.0.1:3200", poll_seconds: 30 },
+    ingest: { enabled: false, broker_url: "mqtt://127.0.0.1:1883", topic_filter: "meshcore/#" },
     announce: {
       enabled: false, armed: false, dry_run: true,
       name: "HopWatch Ingest", lat: 41.617236745149356, lon: -87.19006780585231, interval_seconds: 300,
@@ -185,6 +186,11 @@ export default async function AdminSettingsPage() {
         enabled: Boolean((eff as any).meshcore?.corescope?.enabled),
         url: String((eff as any).meshcore?.corescope?.url ?? meshcoreConfig.corescope.url),
         poll_seconds: Number((eff as any).meshcore?.corescope?.poll_seconds ?? meshcoreConfig.corescope.poll_seconds),
+      },
+      ingest: {
+        enabled: Boolean((eff as any).meshcore?.ingest?.enabled),
+        broker_url: String((eff as any).meshcore?.ingest?.broker_url ?? meshcoreConfig.ingest.broker_url),
+        topic_filter: String((eff as any).meshcore?.ingest?.topic_filter ?? meshcoreConfig.ingest.topic_filter),
       },
       announce: {
         enabled: Boolean((eff as any).meshcore?.announce?.enabled),

@@ -19,6 +19,7 @@ import { computeLinkBudgets } from "./linkbudget.ts";
 import { refreshMeshcoreLinks } from "./meshcorelink.ts";
 import { pullMeshcoreFromCoreScope } from "./meshcore.ts";
 import { maybeAnnounceMeshcore } from "./announce.ts";
+import { reconcileMeshcoreIngest } from "./meshcoreingest.ts";
 import { updateRelays, detectFlapping, detectConflicts } from "./integrity.ts";
 import { computeBatteryForecasts } from "./battery.ts";
 import { runForwarding } from "./forwarding.ts";
@@ -110,6 +111,14 @@ async function main(): Promise<void> {
     // MeshCore announce (Phase 3). No-op unless meshcore.enabled AND announce.enabled; publishes
     // only when announce.armed AND dry_run is false. Honors its own interval_seconds internally.
     await safe("meshcore-announce", async () => { await maybeAnnounceMeshcore(await effectiveConfig()); });
+    // MeshCore MQTT subscriber (Phase 2). Reconciles the subscription with meshcore.ingest.*:
+    // opens the broker connection on first enable, no-ops on each subsequent tick while the
+    // current config matches, tears down on disable. Message handling runs on mqtt.js callbacks
+    // between ticks; stats are pulled by the admin UI through meshcoreIngestStats().
+    await safe("meshcore-ingest", async () => {
+      const line = await reconcileMeshcoreIngest(await effectiveConfig());
+      if (line) console.log(line);
+    });
   }));
 
   // Medium loop: RF baselines, propagation detection, health, records every 5 min.

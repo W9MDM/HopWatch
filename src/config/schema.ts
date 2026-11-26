@@ -923,6 +923,19 @@ export const configSchema = z.object({
           poll_seconds: z.number().int().positive().default(30),
         })
         .default({}),
+      // Native MeshCore MQTT subscriber (Phase 2). Connects to a MeshCore broker, subscribes to
+      // the MeshCore topic tree, decodes the Dutch-MeshCore JSON envelope that wraps the raw
+      // packet bytes, parses each MeshCore packet, and upserts into mc_node (for ADVERTs).
+      // Point broker_url at a peer MeshCore broker (ChiMesh, OKIMesh, DutchMeshCore, ...) to
+      // federate their nodes into HopWatch. Defaults to our local mosquitto so enabling this
+      // picks up the local observer plus our own announce without additional configuration.
+      ingest: z
+        .object({
+          enabled: z.boolean().default(false),
+          broker_url: z.string().default("mqtt://127.0.0.1:1883"),
+          topic_filter: z.string().default("meshcore/#"),
+        })
+        .default({}),
       announce: z
         .object({
           enabled: z.boolean().default(false),

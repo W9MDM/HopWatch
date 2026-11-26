@@ -155,9 +155,16 @@ Shared localStorage keys add:
   now renders when either network has nodes; "no node positions" only appears
   when both are empty. Hexagon is fixed orange rather than the hop colour scale
   because MeshCore adverts carry no hop count.
-- **Phase 2:** native MeshCore MQTT ingest. Topic parser + packet decoder once
-  meshpi2 is uplinking so a real sample is available. ChiMesh and OKIMesh
-  wired as additional `mc_broker` rows once endpoints are known.
+- **Phase 2 (shipped):** native MeshCore MQTT subscriber in
+  `src/worker/meshcoreingest.ts`. Connects to a configured broker, subscribes
+  to `meshcore/#`, decodes Dutch-MeshCore JSON envelopes (`origin`, `origin_id`,
+  `raw`/`data` hex, `SNR`, `RSSI`, ...), parses the inner MeshCore packet,
+  verifies the ed25519 signature on ADVERTs, and upserts `mc_node` rows with
+  `source=mqtt`. Idempotent and reader-only. Point `meshcore.ingest.broker_url`
+  at a peer MeshCore broker (ChiMesh, OKIMesh, DutchMeshCore, ...) to federate
+  their nodes. Parser lives in `src/meshcore/parse.ts` as the exact inverse of
+  the composer in `src/meshcore/advert.ts`. Round-trip tests
+  (`test/meshcore-parse.test.ts`) verify compose-then-parse symmetry.
 - **Phase 3 (shipped):** signed ed25519 MeshCore ADVERT composer, keypair in
   `mc_identity` (private seed AES-256-GCM encrypted at rest per Rule 6), and a
   publisher that writes the raw advert bytes to a configured MQTT broker. Three
