@@ -26,6 +26,12 @@ async function pb(): Promise<any> {
   return pbMod;
 }
 
+/** Every HardwareModel name the bundled protobufs know, sorted, for the admin model override picker. */
+export async function hardwareModelNames(): Promise<string[]> {
+  const e = (await pb())?.Mesh?.HardwareModel ?? {};
+  return Object.keys(e).filter((k) => Number.isNaN(Number(k))).sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+}
+
 // Decode protobuf binary against an (untyped) schema, returning a plain any object.
 // Confines the protobuf-es generic typing to a single spot; callers work with `any`.
 function decodeBin(schema: any, bytes: Uint8Array): any {
@@ -675,7 +681,11 @@ export function decodeJsonEnvelope(obj: any, topic: TopicInfo): NormalizedEnvelo
       kind: "nodeinfo",
       longName: obj.payload.longname ?? obj.payload.longName,
       shortName: obj.payload.shortname ?? obj.payload.shortName,
-      hwModel: obj.payload.hardware !== undefined ? String(obj.payload.hardware) : undefined,
+      // The JSON topic sends the HardwareModel enum NUMBER (e.g. 9), not its name. Map it like the
+      // protobuf path does, or the node is stored as "9" instead of "RAK4631" and every model
+      // filter/breakdown splits it off. pbMod is loaded by the first protobuf decode; a value the
+      // enum does not know (or a cold module) stays numeric, which the UI shows as-is.
+      hwModel: obj.payload.hardware !== undefined ? enumName(pbMod?.Mesh?.HardwareModel, obj.payload.hardware) : undefined,
       isLicensed: (obj.payload.islicensed ?? obj.payload.isLicensed) === undefined ? undefined : Boolean(obj.payload.islicensed ?? obj.payload.isLicensed),
     };
     portnum = 4;

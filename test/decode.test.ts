@@ -468,3 +468,20 @@ test("key-verification stage is inferred from which hash is present", async () =
     assert.equal((env.packet.decoded?.parsed as any).nonce, 42);
   }
 });
+
+test("JSON nodeinfo maps the numeric HardwareModel to its name, like the protobuf path", async () => {
+  const { decodeJsonEnvelope, hardwareModelNames } = await import("../src/meshtastic/decode.ts");
+  await hardwareModelNames(); // loads the protobuf module, as the first protobuf decode does in ingest
+  const env = decodeJsonEnvelope({ from: 1, id: 7, type: "nodeinfo", payload: { longname: "x", shortname: "x", hardware: 9 } }, jsonTopic);
+  assert.equal((env.packet.decoded?.parsed as any).hwModel, "RAK4631", "9 must become RAK4631, not the string '9'");
+  const odd = decodeJsonEnvelope({ from: 1, id: 8, type: "nodeinfo", payload: { longname: "x", hardware: 251 } }, jsonTopic);
+  assert.equal((odd.packet.decoded?.parsed as any).hwModel, "251", "a value the enum does not know stays numeric");
+});
+
+test("hardwareModelNames lists enum names only, sorted", async () => {
+  const { hardwareModelNames } = await import("../src/meshtastic/decode.ts");
+  const names = await hardwareModelNames();
+  assert.ok(names.includes("STATION_G3") && names.includes("PORTDUINO"));
+  assert.ok(names.every((n) => Number.isNaN(Number(n))), "no reverse-mapped numbers");
+  assert.ok(names.indexOf("HELTEC_V3") < names.indexOf("HELTEC_V4"));
+});

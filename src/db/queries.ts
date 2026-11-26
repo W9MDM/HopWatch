@@ -813,6 +813,7 @@ type NodeDetail = NodeRow & {
   position_source: "gps" | "estimated" | null;
   // node_positions.source verbatim: 'position', 'map_report', or 'override' (admin pin, migration 0067).
   position_raw_source: string | null;
+  hw_model_override: string | null; // admin model override (migration 0068); hw_model already holds it
   est_latitude: number | null; est_longitude: number | null;
   confidence_radius_m: number | null; method_tier: number | null;
   possibly_mobile: number | null; estimate_computed_at: string | null;

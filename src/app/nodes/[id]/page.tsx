@@ -8,6 +8,8 @@ import { NodeEgoGraph } from "../../../components/NodeEgoGraph.tsx";
 import { NeighborGraph } from "../../../components/NeighborGraph.tsx";
 import { NodeAdminControls } from "../../../components/NodeAdminControls.tsx";
 import { getPositionOverride } from "../../../db/positionoverride.ts";
+import { getHwModelOverride } from "../../../db/hwoverride.ts";
+import { hardwareModelNames } from "../../../meshtastic/decode.ts";
 import { pageAccess } from "../../../auth/rbac.ts";
 import { fuzzPositions, fuzzNodeCoords, fuzzDecimalsFor, stripNodePosition } from "../../../lib/fuzz.ts";
 import { haversineKm } from "../../../lib/geo.ts";
@@ -131,6 +133,9 @@ export default async function NodeDetail({ params }: { params: Promise<{ id: str
   // Admin pin (migration 0067): only admins see who pinned it and what the radio itself reports.
   const pinned = node.position_raw_source === "override";
   const pin = isAdmin ? await getPositionOverride(nodeId).catch(() => null) : null;
+  // Admin model override (migration 0068) and the known model list for its picker.
+  const hwOverride = isAdmin ? await getHwModelOverride(nodeId).catch(() => null) : null;
+  const hwModels = isAdmin ? await hardwareModelNames().catch(() => [] as string[]) : [];
 
   // Position privacy, applied HERE so every derived value below (the coordinate readout, the
   // mini-map, the movement track, the claim button) inherits it. This page rendered exact
@@ -248,7 +253,8 @@ export default async function NodeDetail({ params }: { params: Promise<{ id: str
 
       <ClaimNodeButton numId={nodeId} name={nodeName} lat={node.latitude ?? null} lng={node.longitude ?? null} role={node.role ?? null} />
       <NodeWatchControls nodeId={nodeId} />
-      {isAdmin && <NodeAdminControls nodeId={nodeId} muted={!!node.mute_hidden} positionIgnored={!!node.position_ignored} rfHeightM={node.rf_height_m} rfEirpDbm={node.rf_eirp_dbm} rfAntennaDbi={node.rf_antenna_dbi} pin={pin ? { latitude: pin.latitude, longitude: pin.longitude, altitude_m: pin.altitude_m, note: pin.note, set_by: pin.set_by, set_at: fmtLocal(pin.set_at, zone), reported_latitude: pin.reported_latitude, reported_longitude: pin.reported_longitude, reported_source: pin.reported_source, reported_at: pin.reported_at == null ? null : fmtLocal(pin.reported_at, zone) } : null} />}
+      {isAdmin && <NodeAdminControls nodeId={nodeId} muted={!!node.mute_hidden} positionIgnored={!!node.position_ignored} rfHeightM={node.rf_height_m} rfEirpDbm={node.rf_eirp_dbm} rfAntennaDbi={node.rf_antenna_dbi} pin={pin ? { latitude: pin.latitude, longitude: pin.longitude, altitude_m: pin.altitude_m, note: pin.note, set_by: pin.set_by, set_at: fmtLocal(pin.set_at, zone), reported_latitude: pin.reported_latitude, reported_longitude: pin.reported_longitude, reported_source: pin.reported_source, reported_at: pin.reported_at == null ? null : fmtLocal(pin.reported_at, zone) } : null}
+        hwModel={node.hw_model} hwModels={hwModels} hwOverride={hwOverride ? { model: hwOverride.model, reported: hwOverride.reported, by: hwOverride.by, at: hwOverride.at == null ? null : fmtLocal(hwOverride.at, zone) } : null} />}
       {txEnabled && keyedChannels.length > 0 && <NodeTxActions nodeId={nodeId} channels={keyedChannels} dryRun={txDryRun} />}
 
       <div className="card">
@@ -266,7 +272,7 @@ export default async function NodeDetail({ params }: { params: Promise<{ id: str
             ["Short name", node.short_name ?? "-"],
             ["Node ID", `${formatNodeId(nodeId)} (${nodeId})`],
             ["Role", node.role ?? "-"],
-            ["Hardware", node.hw_model ?? "-"],
+            ["Hardware", node.hw_model_override ? `${node.hw_model} (set by admin)` : (node.hw_model ?? "-")],
             ["Firmware", node.firmware_version ?? "-"],
             ["Licensed", node.is_licensed == null ? "unknown" : node.is_licensed ? "yes" : "no"],
             ["First heard", node.first_seen_at ? fmtLocal(node.first_seen_at, zone) : "-"],

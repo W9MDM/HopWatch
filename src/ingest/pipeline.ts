@@ -643,7 +643,7 @@ async function applyIdentity(
 ): Promise<void> {
   const ts = toMysqlUtc(at);
   const [rows] = await conn.execute(
-    `SELECT long_name, short_name, hw_model, role, public_key_hex, firmware_version FROM nodes WHERE node_id=? FOR UPDATE`,
+    `SELECT long_name, short_name, hw_model, hw_model_override, hw_model_reported, role, public_key_hex, firmware_version FROM nodes WHERE node_id=? FOR UPDATE`,
     [nodeId],
   );
   const cur = (rows as any[])[0] ?? {};
@@ -655,7 +655,9 @@ async function applyIdentity(
   };
   check("long_name", cur.long_name, info.longName);
   check("short_name", cur.short_name, info.shortName);
-  check("hw_model", cur.hw_model, info.hwModel);
+  // With an admin model override (migration 0068) hw_model holds the override, so diff the radio's
+  // report against what it last reported, not against the override, or every NodeInfo would log a change.
+  check("hw_model", cur.hw_model_override ? cur.hw_model_reported : cur.hw_model, info.hwModel);
   check("role", cur.role, info.role);
   check("public_key", cur.public_key_hex, pkHex);
   // node_identity_events has always had a 'firmware' event type; nothing ever emitted one, so the
@@ -691,14 +693,15 @@ async function applyIdentity(
     `UPDATE nodes SET
        long_name = COALESCE(NULLIF(?, ''), long_name),
        short_name = COALESCE(NULLIF(?, ''), short_name),
-       hw_model = COALESCE(NULLIF(?, ''), hw_model),
+       hw_model = IF(hw_model_override IS NULL, COALESCE(NULLIF(?, ''), hw_model), hw_model),
+       hw_model_reported = IF(hw_model_override IS NULL, hw_model_reported, COALESCE(NULLIF(?, ''), hw_model_reported)),
        role = COALESCE(NULLIF(?, ''), role),
        public_key = COALESCE(?, public_key),
        public_key_hex = COALESCE(?, public_key_hex),
        is_licensed = COALESCE(?, is_licensed)
      WHERE node_id=?`,
     [
-      info.longName ?? null, info.shortName ?? null, info.hwModel ?? null, info.role ?? null,
+      info.longName ?? null, info.shortName ?? null, info.hwModel ?? null, info.hwModel ?? null, info.role ?? null,
       info.publicKey ? Buffer.from(info.publicKey) : null, pkHex ?? null,
       info.isLicensed === undefined ? null : info.isLicensed ? 1 : 0, nodeId,
     ],

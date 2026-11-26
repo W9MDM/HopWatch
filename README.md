@@ -96,6 +96,13 @@ Node processes; the only channel between them is the database.
   Ingest never moves a pinned node, but it keeps recording the radio's own reports (position
   history plus the latest reported fix, shown next to the pin), and **Remove pin** restores that
   reported position. Stored in `node_position_override` (migration 0067).
+- **Hardware model override** (admin, node page): set the model a node shows as when its radio
+  reports something unhelpful (meshtasticd on a Pi in a Station G3 reports `PORTDUINO`). Pick from
+  the known models or type a newer one. Maps, the model filter, node lists and analytics use it,
+  and the identity card marks it "(set by admin)". Ingest keeps recording the radio's own model
+  (shown next to the override) and **Remove override** restores it. Stored on `nodes`
+  (`hw_model_override`, `hw_model_reported`; migration 0068). JSON-topic NodeInfo now stores the
+  model name (`RAK4631`) instead of the raw enum number (`9`).
 - **Node packets** (`/nodes/<id>/packets`): a tab on every node page listing the packets that node
   originated (newest first, paged), reusing the packet-browser columns, with links to open the full
   packet browser filtered to the node and to export its packets as CSV.
@@ -385,7 +392,7 @@ settings; `registry/instances` moderates received entries)), roles, users, broke
 channel-keys, mute-list, notifications, `discord-bot` (bot settings + register slash commands),
 position-estimation, analytics, `tx` (settings) + tx arm/disarm + `tx/auto-responder` +
 `tx/traceroute-settings`, `owned-import`, `discord-unlink`, `node/config` + `node/write`, and the
-per-node `nodes/:id` review / rf-profile / ignore-position / position-override mutators, `service/restart` (asks
+per-node `nodes/:id` review / rf-profile / ignore-position / position-override / hw-model-override mutators, `service/restart` (asks
 the worker/ingest to restart via a DB request that the process acts on and systemd relaunches),
 `service/update` (asks the host's hopwatch-update timer to pull the latest code, rebuild, and
 restart all services; the request is a DB row the updater claims on its next ~1 min tick),
