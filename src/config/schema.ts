@@ -152,6 +152,20 @@ const server = z
             website: z.string().default(""),
           })
           .default({}),
+        // Optional site-wide popup (a seasonal deals list, an event notice). Off by default.
+        // Shown once per browser per `id` on every page except /admin and kiosk embeds; changing
+        // `id` re-shows it to everyone. `until` (YYYY-MM-DD, UTC) is the last day it shows; blank
+        // = no end date. `body` is a small markdown subset (### headings, - bullets, **bold**,
+        // ~~strike~~, [text](https://...) links) rendered as React elements, never raw HTML.
+        popup: z
+          .object({
+            enabled: z.boolean().default(false),
+            id: z.string().default(""),
+            title: z.string().default(""),
+            until: z.string().default(""),
+            body: z.string().default(""),
+          })
+          .default({}),
       })
       .default({}),
   })

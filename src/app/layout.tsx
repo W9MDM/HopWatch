@@ -19,6 +19,8 @@ import { TableToolsEnhancer } from "../components/TableToolsEnhancer.tsx";
 import { RowLinkEnhancer } from "../components/RowLinkEnhancer.tsx";
 import { KioskChrome } from "../components/KioskChrome.tsx";
 import { Analytics } from "../components/Analytics.tsx";
+import { SitePopup } from "../components/SitePopup.tsx";
+import { activePopup } from "../lib/popupmd.ts";
 import type { Metadata, Viewport } from "next";
 
 // Theme color drives the mobile browser chrome + PWA splash. Dark by default (HopWatch is
@@ -68,6 +70,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   let gaId = ""; // GA4 measurement id for client gtag, only when enabled + client tracking on
   let social: SocialLinksConfig = { facebook: "", discord: "", website: "" };
   let nodeCfg = { host: "", rx_enabled: false };
+  let popup: ReturnType<typeof activePopup> = null;
   try {
     const cfg = await effectiveConfig();
     const ui = cfg.server.ui;
@@ -75,6 +78,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     brandIcon = ui.brand_icon || "";
     social = ui.social_links;
     nodeCfg = { host: cfg.node.host, rx_enabled: cfg.node.rx_enabled };
+    popup = activePopup(ui.popup);
     if (ui.analytics.enabled && ui.analytics.client && ui.analytics.measurement_id) gaId = ui.analytics.measurement_id;
   } catch {
     /* default brand retained if settings are unavailable */
@@ -112,6 +116,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body>
         {gaId && <Analytics measurementId={gaId} />}
         <KioskChrome />
+        {popup && <SitePopup id={popup.id} title={popup.title} body={popup.body} />}
         <div className="mx-auto flex min-h-screen max-w-[1800px] flex-col px-4 lg:px-6">
           {/* Single-row header: brand and controls are fixed; the nav takes the middle and
               scrolls horizontally if it ever overflows, so it never wraps to a second line

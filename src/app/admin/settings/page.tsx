@@ -17,6 +17,8 @@ import { DiscordBotManager } from "../../../components/DiscordBotManager.tsx";
 import { PositionEstimationManager } from "../../../components/PositionEstimationManager.tsx";
 import { RfManager, type RfSettings, type CoverageModel } from "../../../components/RfManager.tsx";
 import { GeneralSettingsManager, type GeneralSettings } from "../../../components/GeneralSettingsManager.tsx";
+import { SitePopupManager } from "../../../components/SitePopupManager.tsx";
+import type { PopupConfig } from "../../../lib/popupmd.ts";
 import { ConfigBackupManager } from "../../../components/ConfigBackupManager.tsx";
 import { AnalyticsManager, type AnalyticsSettings } from "../../../components/AnalyticsManager.tsx";
 import { Tabs } from "../../../components/Tabs.tsx";
@@ -54,6 +56,7 @@ export default async function AdminSettingsPage() {
   let brokers, keys, users, notif, forwardRules, forwardChannels, posEst, rf, general, coverageModel, authInitial: AuthInitial, analytics: AnalyticsSettings;
   let tx: TxSettings, txNode, txOutbox, automations: Automation[] = [], bridge: BridgeSettings, bridgeBrokers, bridgeChannels, bridgeLog, zone = "UTC";
   let registry: RegistrySettings;
+  let popup: PopupConfig = { enabled: false, id: "", title: "", until: "", body: "" };
   let discordBot = { enabled: false, application_id: "", public_key: "", guild_id: "", has_token: false };
   let remoteAdminRows: Awaited<ReturnType<typeof listRemoteAdmin>> = [];
   let wxSent: Awaited<ReturnType<typeof listAlertsSent>> = [];
@@ -76,6 +79,7 @@ export default async function AdminSettingsPage() {
     await ensureAdminSeed();
     users = await listUsers();
     const eff = await effectiveConfig();
+    popup = eff.server.ui.popup;
     userRoles = eff.rbac.roles.map((r) => ({ key: r.key, label: r.label, admin: !!r.admin }));
     const smtp = eff.alerts.delivery.smtp;
     notif = {
@@ -186,6 +190,7 @@ export default async function AdminSettingsPage() {
       <Tabs
         tabs={[
           { id: "general", label: "General", panel: <div className="space-y-4"><GeneralSettingsManager initial={general} /><ConfigBackupManager /></div> },
+          { id: "popup", label: "Site popup", panel: <SitePopupManager initial={popup} /> },
           { id: "access", label: "Login & access", panel: <div className="space-y-4"><AuthManager initial={authInitial} /><UsersManager initial={users} currentUser={session.sub} roles={userRoles} /></div> },
           { id: "ingest", label: "Ingest (brokers)", panel: <SettingsManager initialBrokers={brokers} initialKeys={keys} /> },
           { id: "notifications", label: "Notifications", panel: <div className="space-y-4"><NotificationsManager initial={notif} /><ForwardingManager initial={forwardRules} channels={forwardChannels} /><DiscordBotManager initial={discordBot} /></div> },

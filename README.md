@@ -330,6 +330,9 @@ off-by-default flags include feeding estimates into the coverage heatmap.
   its own identity. Enable and register commands in `/admin/settings` -> Notifications -> Discord bot.
   See `docs/config.md` -> Discord bot.
 - Both basemaps are operator-set: the light tile URL and a separate **dark basemap URL** in `/admin/settings` (dark defaults to CARTO, which now needs a free `?key=` on its raster tiles; paste the keyed URL or any other dark provider).
+- **Site popup** (`/admin/settings` -> Site popup): an optional popup shown once per browser on
+  every page (never in `/admin` or kiosk embeds), for a seasonal deals list or an event notice. It
+  expires on its own after a last-day date. Off by default. See `docs/config.md` -> `server.ui.popup`.
 - **Config backup & restore** (`/admin/settings` -> General): download the full configuration
   (UI overrides + brokers + channel keys + forwarding rules) as a JSON file, or restore it on a
   fresh install after a rebuild. Secrets are exported as ciphertext, so a restore needs the same
@@ -393,7 +396,7 @@ endpoints live under `/api/v1/admin` and every one requires an admin session (th
 (`general`, `auth`, `rf`, `ingest-status`, `automations`, `bridge`, `registry` (instance-directory
 settings; `registry/instances` moderates received entries)), roles, users, brokers, forwarding,
 channel-keys, mute-list, notifications, `discord-bot` (bot settings + register slash commands),
-position-estimation, analytics, `tx` (settings) + tx arm/disarm + `tx/auto-responder` +
+position-estimation, analytics, `popup` (site popup), `tx` (settings) + tx arm/disarm + `tx/auto-responder` +
 `tx/traceroute-settings`, `owned-import`, `discord-unlink`, `node/config` + `node/write`, and the
 per-node `nodes/:id` review / rf-profile / ignore-position / position-override / hw-model-override mutators, `service/restart` (asks
 the worker/ingest to restart via a DB request that the process acts on and systemd relaunches),
