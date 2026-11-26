@@ -20,16 +20,20 @@ test("matchesModel: unknown matches nodes with no reported model", () => {
   assert.equal(matchesModel("RAK4631", UNKNOWN_MODEL), false);
 });
 
-test("modelOptions: counts, most common first, ties by name, unknown last", () => {
+test("modelOptions: counts, alphabetical, unknown last", () => {
   const opts = modelOptions(["RAK4631", "STATION_G2", null, "STATION_G2", "HELTEC_V3", undefined, "RAK4631", "STATION_G2"]);
   assert.deepEqual(opts.map((o) => [o.value, o.count]), [
-    ["STATION_G2", 3],
-    ["RAK4631", 2],
     ["HELTEC_V3", 1],
+    ["RAK4631", 2],
+    ["STATION_G2", 3],
     [UNKNOWN_MODEL, 2],
   ]);
-  assert.equal(opts[0]!.label, "STATION_G2 (3)");
+  assert.equal(opts[2]!.label, "STATION_G2 (3)");
   assert.equal(opts[3]!.label, "unknown model (2)");
+});
+
+test("modelOptions: numbers sort naturally (V3 before V4 before V10)", () => {
+  assert.deepEqual(modelOptions(["HELTEC_V10", "HELTEC_V4", "HELTEC_V3"]).map((o) => o.value), ["HELTEC_V3", "HELTEC_V4", "HELTEC_V10"]);
 });
 
 test("modelOptions: no unknown entry when every node reported a model", () => {

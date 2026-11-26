@@ -198,7 +198,7 @@ Node processes; the only channel between them is the database.
   by their 4-char short name, an always-visible key, broker/channel filters, an RF-heard-only
   layer toggle that hides nodes present only via their own MQTT uplink, and estimated-node
   overlay). The Map, Live map and Coverage heatmap also have a **hardware model** filter (e.g.
-  only `STATION_G2` nodes, with per-model counts, or "unknown model"). It is kept in the URL as
+  only `STATION_G2` nodes; models listed alphabetically with per-model counts, plus "unknown model"). It is kept in the URL as
   `?model=STATION_G2`, so a filtered view is a shareable link:
   - **Map:** node positions plus RF links, hop-colored rings (0 direct .. 7+). Controls include a
     max-age slider, a max-hops slider (show only nodes within N hops of a gateway, 0 = direct-heard

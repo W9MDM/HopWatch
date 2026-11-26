@@ -54,7 +54,8 @@ export function matchesModel(hw: string | null | undefined, model: string): bool
   return hw === model;
 }
 export interface ModelOption { value: string; label: string; count: number }
-// Dropdown options with node counts, most common first; "unknown" last.
+// Dropdown options with node counts, alphabetical (so a model is easy to find in a long list);
+// "unknown" last.
 export function modelOptions(hws: Array<string | null | undefined>): ModelOption[] {
   const counts = new Map<string, number>();
   let unknown = 0;
@@ -62,7 +63,7 @@ export function modelOptions(hws: Array<string | null | undefined>): ModelOption
     if (hw) counts.set(hw, (counts.get(hw) ?? 0) + 1);
     else unknown++;
   }
-  const opts = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([value, count]) => ({ value, label: `${value} (${count})`, count }));
+  const opts = [...counts].sort((a, b) => a[0].localeCompare(b[0], "en", { numeric: true })).map(([value, count]) => ({ value, label: `${value} (${count})`, count }));
   if (unknown > 0) opts.push({ value: UNKNOWN_MODEL, label: `unknown model (${unknown})`, count: unknown });
   return opts;
 }
