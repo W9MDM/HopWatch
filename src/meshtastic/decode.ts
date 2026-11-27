@@ -7,6 +7,7 @@
 import { fromBinary } from "@bufbuild/protobuf";
 import { expandKey, decryptPayload, channelHash } from "./crypto.ts";
 import { portName, PORT_NAMES } from "./portnum.ts";
+import { plausibleSnr, plausibleRssi } from "../lib/rfsanity.ts";
 import type { TopicInfo } from "./topic.ts";
 import {
   type NormalizedEnvelope,
@@ -133,8 +134,8 @@ function buildPacketFields(p: any): NormalizedPacket {
   // treated as absent only when rx_rssi is absent too, since a real reception can round to 0 dB.
   const rssiRaw = Number(p.rxRssi ?? 0);
   const snrRaw = Number(p.rxSnr ?? 0);
-  const rxRssi = rssiRaw === 0 ? null : rssiRaw;
-  const rxSnr = rxRssi === null && snrRaw === 0 ? null : snrRaw;
+  const rxRssi = rssiRaw === 0 ? null : plausibleRssi(rssiRaw);
+  const rxSnr = rxRssi === null && snrRaw === 0 ? null : plausibleSnr(snrRaw);
   return {
     meshPacketId: Number(p.id ?? 0) >>> 0,
     from: Number(p.from ?? 0) >>> 0,
@@ -715,8 +716,8 @@ export function decodeJsonEnvelope(obj: any, topic: TopicInfo): NormalizedEnvelo
     hopLimit: hopStart !== null && hopsAway !== null ? hopStart - hopsAway : null,
     // Not present in the firmware's JSON projection at all.
     relayNode: null,
-    rxRssi: obj.rssi !== undefined ? Number(obj.rssi) : null,
-    rxSnr: obj.snr !== undefined ? Number(obj.snr) : null,
+    rxRssi: obj.rssi !== undefined ? plausibleRssi(Number(obj.rssi)) : null,
+    rxSnr: obj.snr !== undefined ? plausibleSnr(Number(obj.snr)) : null,
     rxTimeMs: obj.timestamp !== undefined ? Number(obj.timestamp) * 1000 : null,
     wantAck: Boolean(obj.want_ack),
     viaMqtt: true,

@@ -118,17 +118,17 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <KioskChrome />
         {popup && <SitePopup id={popup.id} title={popup.title} body={popup.body} />}
         <div className="mx-auto flex min-h-screen max-w-[1800px] flex-col px-4 lg:px-6">
-          {/* Single-row header: brand and controls are fixed; the nav takes the middle and
-              scrolls horizontally if it ever overflows, so it never wraps to a second line
-              regardless of how many groups the role can see. */}
-          <header className="flex items-center gap-3 border-b border-line py-3">
-            <Link href="/" className="flex min-w-0 shrink items-center gap-2">
+          {/* md and up: one row, brand and controls fixed, the nav takes the middle and scrolls
+              horizontally if it ever overflows. Below md (phones) the nav drops to its own
+              full-width second row; on one row it was squeezed to a sliver showing a single letter. */}
+          <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line py-3 md:flex-nowrap">
+            <Link href="/" className="flex min-w-0 flex-1 items-center gap-2 md:flex-none md:shrink">
               {brandIcon
                 ? <img src={brandIcon} alt="" className="block h-6 w-6 flex-none rounded object-contain" />
                 : <span className="block h-4 w-1 flex-none bg-accent" />}
               <span className="truncate text-base font-semibold tracking-wide text-ink">{brand}</span>
             </Link>
-            <div className="min-w-0 flex-1 overflow-x-auto">
+            <div className="order-last w-full min-w-0 overflow-x-auto md:order-none md:w-auto md:flex-1">
               <NavMenu allowed={allowedModules} admin={isAdmin} />
             </div>
             <div className="flex flex-none items-center gap-2 sm:gap-3">

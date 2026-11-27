@@ -6,6 +6,7 @@
 // and leaves rssi_p50/snr_p50 NULL. A dedicated percentile pass (Phase 4 tropo work)
 // populates true medians from retained raw; the columns exist now so no re-ingest.
 import { getPool } from "../db/client.ts";
+import { SNR_MIN, SNR_MAX, RSSI_MIN, RSSI_MAX } from "../lib/rfsanity.ts";
 import { toMysqlUtc, floorHourUtc, floorDayUtc, addDays } from "../lib/time.ts";
 
 const MAX_HOURS_PER_RUN = 72;
@@ -112,6 +113,19 @@ async function foldReceptionHour(from: string, to: string, bucket: string): Prom
   // Raise the GROUP_CONCAT limit so the per-group median trick is not truncated on
   // busy pair-hours (the tropo baseline reads these p50 values).
   await pool.execute(`SET SESSION group_concat_max_len = 1048576`).catch(() => {});
+  // Self-heal implausible RF values before folding. Ingest already drops them (lib/rfsanity.ts),
+  // but one garbage float from an older build or another write path (rx_snr = 1.5e26 on
+  // 2026-11-20) overflowed the DECIMAL(6,2) median cast and wedged every rollup for a week.
+  await pool.execute(
+    `UPDATE receptions SET rx_snr = NULL
+     WHERE rx_time >= ? AND rx_time < ? AND (rx_snr < ? OR rx_snr > ?)`,
+    [from, to, SNR_MIN, SNR_MAX],
+  );
+  await pool.execute(
+    `UPDATE receptions SET rx_rssi = NULL
+     WHERE rx_time >= ? AND rx_time < ? AND (rx_rssi < ? OR rx_rssi > ?)`,
+    [from, to, RSSI_MIN, RSSI_MAX],
+  );
   await pool.execute(
     `INSERT INTO reception_rollup_hour
        (bucket_start, gateway_id, node_id, packet_count, direct_count, relayed_count, unknown_count,
