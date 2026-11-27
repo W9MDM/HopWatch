@@ -19,6 +19,7 @@ interface McNodeRow {
   first_seen: string;
   last_heard: string;
   source: string;
+  source_id: string;
   advert_count: number;
   region: string | null;
   battery_mv: number | null;
@@ -33,7 +34,7 @@ export async function GET(req: NextRequest) {
   if (!mc?.enabled) return NextResponse.json({ network: "meshcore", nodes: [] });
   const rows = await query<McNodeRow>(
     `SELECT pubkey, name, role, lat, lon, position_source, first_seen, last_heard,
-            source, advert_count, region, battery_mv, temperature_c
+            source, source_id, advert_count, region, battery_mv, temperature_c
        FROM mc_node ORDER BY last_heard DESC LIMIT 2000`,
   );
   return NextResponse.json({ network: "meshcore", nodes: rows });

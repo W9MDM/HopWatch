@@ -2,12 +2,12 @@ import { query } from "../db/client.ts";
 import { toMysqlUtc } from "../lib/time.ts";
 import type { HopWatchConfig } from "../config/schema.ts";
 
-// Phase 1b MeshCore ingest: pull the node set from a local CoreScope instance over its REST API
-// and upsert into mc_node. CoreScope already decodes MeshCore adverts into structured JSON, so this
-// gets a working MeshCore layer onto the map before the native MQTT ingest (Phase 2) is built. The
-// worker owns this loop (not ingest): it is a read-every-30-seconds polling job, not a message
-// stream. Idempotent: every row is UPSERTed, so running a tick twice is a no-op; the count that
-// returns is the number of rows pulled, not the number of rows actually changed.
+// Phase 1b MeshCore ingest: pull the node set from one or more CoreScope instances over REST and
+// upsert into mc_node. Each configured source tags its rows with source_id so a peer CoreScope
+// (ChiMesh, OKIMesh) contributes a parallel row for the same pubkey instead of clobbering the
+// local one (composite PK is (pubkey, source_id), migration 0072). Idempotent: every row is
+// UPSERTed, so running a tick twice is a no-op; the count returned is the number of rows pulled
+// across all enabled sources.
 
 interface CoreScopeNode {
   public_key?: string;
@@ -24,8 +24,18 @@ interface CoreScopeNode {
   region_placement?: { regions?: string[] } | null;
 }
 
-interface CoreScopeResponse {
-  nodes: CoreScopeNode[];
+interface CoreScopeResponse { nodes: CoreScopeNode[] }
+
+interface CoreScopeSource { id: string; name: string; url: string; enabled: boolean }
+
+interface MeshCoreConfigShape {
+  enabled?: boolean;
+  corescope?: {
+    enabled?: boolean;
+    url?: string;
+    poll_seconds?: number;
+    sources?: CoreScopeSource[];
+  };
 }
 
 /** Normalise a CoreScope timestamp (ISO 8601) to a MySQL DATETIME(3) UTC string, falling back to
@@ -35,33 +45,33 @@ function tsOrNow(iso: string | null | undefined): string {
   return toMysqlUtc(Number.isFinite(t) ? new Date(t) : new Date());
 }
 
-function validHex64(k: string): boolean {
-  return /^[0-9a-f]{64}$/i.test(k);
+function validHex64(k: string): boolean { return /^[0-9a-f]{64}$/i.test(k); }
+
+/** Resolve the list of CoreScope sources to poll this tick. Honours the sources list when set,
+ *  and falls back to the legacy single url as id='local' so an unmigrated install keeps working. */
+function resolveSources(mc: MeshCoreConfigShape): CoreScopeSource[] {
+  const cs = mc.corescope;
+  if (!cs?.enabled) return [];
+  const list = Array.isArray(cs.sources) ? cs.sources.filter((s) => s && s.url && s.enabled !== false) : [];
+  if (list.length > 0) return list.map((s) => ({ id: s.id || "local", name: s.name || s.id, url: s.url, enabled: true }));
+  const url = (cs.url || "").trim();
+  if (!url) return [];
+  return [{ id: "local", name: "local", url, enabled: true }];
 }
 
-/**
- * Pull the current node set from CoreScope and upsert into mc_node. Returns the count pulled
- * (0 when the subsystem is disabled, the fetch fails, or CoreScope returns nothing). Safe to
- * call from a guardedInterval: one tick per poll_seconds.
- */
-export async function pullMeshcoreFromCoreScope(cfg: HopWatchConfig): Promise<number> {
-  const mc = (cfg as unknown as { meshcore?: { enabled?: boolean; corescope?: { enabled?: boolean; url?: string } } }).meshcore;
-  if (!mc?.enabled || !mc.corescope?.enabled) return 0;
-  const base = (mc.corescope.url || "http://127.0.0.1:3200").replace(/\/+$/, "");
-
+async function pullOne(src: CoreScopeSource): Promise<number> {
+  const base = src.url.replace(/\/+$/, "");
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 10_000);
   let data: CoreScopeResponse;
   try {
     const r = await fetch(`${base}/api/nodes`, { signal: ctrl.signal, headers: { accept: "application/json" } });
-    if (!r.ok) { console.log(`[worker] meshcore corescope fetch ${r.status}`); return 0; }
+    if (!r.ok) { console.log(`[worker] meshcore corescope ${src.id} fetch ${r.status}`); return 0; }
     data = await r.json() as CoreScopeResponse;
   } catch (e) {
-    console.log(`[worker] meshcore corescope unreachable: ${(e as Error).message}`);
+    console.log(`[worker] meshcore corescope ${src.id} unreachable: ${(e as Error).message}`);
     return 0;
-  } finally {
-    clearTimeout(timer);
-  }
+  } finally { clearTimeout(timer); }
   const rows = Array.isArray(data?.nodes) ? data.nodes : [];
   if (rows.length === 0) return 0;
 
@@ -75,9 +85,9 @@ export async function pullMeshcoreFromCoreScope(cfg: HopWatchConfig): Promise<nu
     const hasPos = typeof node.lat === "number" && typeof node.lon === "number";
     await query(
       `INSERT INTO mc_node
-         (pubkey, name, role, lat, lon, position_source, first_seen, last_heard, source,
+         (pubkey, name, role, lat, lon, position_source, first_seen, last_heard, source, source_id,
           advert_count, region, battery_mv, temperature_c, raw_json)
-       VALUES (?,?,?,?,?,?,?,?,'corescope',?,?,?,?,?)
+       VALUES (?,?,?,?,?,?,?,?,'corescope',?,?,?,?,?,?)
        ON DUPLICATE KEY UPDATE
          name=VALUES(name), role=VALUES(role),
          lat=VALUES(lat), lon=VALUES(lon),
@@ -95,6 +105,7 @@ export async function pullMeshcoreFromCoreScope(cfg: HopWatchConfig): Promise<nu
         hasPos ? "corescope" : null,
         firstSeen,
         lastHeard,
+        src.id,
         typeof node.advert_count === "number" ? node.advert_count : 0,
         region,
         typeof node.battery_mv === "number" ? node.battery_mv : null,
@@ -105,4 +116,19 @@ export async function pullMeshcoreFromCoreScope(cfg: HopWatchConfig): Promise<nu
     n++;
   }
   return n;
+}
+
+/**
+ * Pull the current node set from every enabled CoreScope source and upsert into mc_node. Returns
+ * the total count pulled across sources (0 when the subsystem is disabled or no source is
+ * reachable). One source failing does not block the others.
+ */
+export async function pullMeshcoreFromCoreScope(cfg: HopWatchConfig): Promise<number> {
+  const mc = (cfg as unknown as { meshcore?: MeshCoreConfigShape }).meshcore;
+  if (!mc?.enabled) return 0;
+  const sources = resolveSources(mc);
+  if (sources.length === 0) return 0;
+  let total = 0;
+  for (const src of sources) total += await pullOne(src);
+  return total;
 }

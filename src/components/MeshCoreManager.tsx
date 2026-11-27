@@ -4,9 +4,11 @@ import { useEffect, useState } from "react";
 
 const inputCls = "h-9 w-full rounded-md border border-line bg-raised px-3 text-[13px] text-ink focus:border-accent focus:outline-none";
 
+interface McCoreScopeSource { id: string; name: string; url: string; enabled: boolean }
+
 interface McConfig {
   enabled: boolean;
-  corescope: { enabled: boolean; url: string; poll_seconds: number };
+  corescope: { enabled: boolean; url: string; poll_seconds: number; sources?: McCoreScopeSource[] };
   ingest: { enabled: boolean; broker_url: string; topic_filter: string };
   announce: {
     enabled: boolean; armed: boolean; dry_run: boolean;
@@ -82,18 +84,26 @@ export function MeshCoreManager({ initial, initialNodeCount }: { initial: McConf
         <label className="flex items-center gap-2 text-[13px] text-ink">
           <input type="checkbox" checked={c.corescope.enabled} disabled={!c.enabled}
                  onChange={(e) => set("corescope", { enabled: e.target.checked })} />
-          Pull MeshCore nodes from a local CoreScope instance
+          Poll one or more CoreScope instances for MeshCore nodes
         </label>
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="space-y-1"><span className="block stat-label">CoreScope URL</span>
-            <input value={c.corescope.url} disabled={!c.corescope.enabled}
-                   onChange={(e) => set("corescope", { url: e.target.value })}
-                   className={inputCls} placeholder="http://127.0.0.1:3200" /></label>
           <label className="space-y-1"><span className="block stat-label">Poll seconds (effective floor 60s)</span>
             <input type="number" min={5} value={c.corescope.poll_seconds} disabled={!c.corescope.enabled}
                    onChange={(e) => set("corescope", { poll_seconds: Math.max(5, Number(e.target.value) || 30) })}
                    className={inputCls} /></label>
         </div>
+        <CoreScopeSourcesEditor
+          disabled={!c.corescope.enabled}
+          legacyUrl={c.corescope.url}
+          sources={c.corescope.sources ?? []}
+          onChange={(sources) => set("corescope", { sources })}
+        />
+        <p className="text-[12px] text-ink-faint">
+          One row per source. Add a peer CoreScope (ChiMesh, OKIMesh) with a short id slug; nodes
+          it reports are stored as a parallel <code>mc_node</code> row keyed by
+          <code>(pubkey, source_id)</code>, never overwriting the local one. If the list is
+          empty, the legacy single URL above is polled as <code>id=local</code>.
+        </p>
         <p className="text-[12px] text-ink-faint">
           Current <code>mc_node</code> row count: <strong>{nodeCount}</strong>. Updates every 10 seconds while CoreScope is enabled.
         </p>
@@ -185,6 +195,57 @@ export function MeshCoreManager({ initial, initialNodeCount }: { initial: McConf
         {err && <span className="text-[12px] text-accent-strong">{err}</span>}
       </div>
     </section>
+  );
+}
+
+// CoreScope sources editor. One row per CoreScope instance to poll; the first row usually points
+// at 127.0.0.1:3200 (local), later rows at peer observatories like ChiMesh / OKIMesh. The id is a
+// short slug used as mc_node.source_id so one pubkey can have a row per source without collision.
+function CoreScopeSourcesEditor({ disabled, legacyUrl, sources, onChange }: {
+  disabled: boolean; legacyUrl: string;
+  sources: McCoreScopeSource[]; onChange: (s: McCoreScopeSource[]) => void;
+}) {
+  const update = (i: number, patch: Partial<McCoreScopeSource>) =>
+    onChange(sources.map((s, j) => (i === j ? { ...s, ...patch } : s)));
+  const remove = (i: number) => onChange(sources.filter((_, j) => j !== i));
+  const add = () => onChange([
+    ...sources,
+    sources.length === 0
+      ? { id: "local", name: "Local", url: legacyUrl || "http://127.0.0.1:3200", enabled: true }
+      : { id: "", name: "", url: "", enabled: true },
+  ]);
+  return (
+    <div className="space-y-2">
+      <div className="stat-label">Sources</div>
+      {sources.length === 0 && (
+        <div className="text-[12px] text-ink-mute">
+          No sources configured. Click Add source to add one; until then the legacy URL (
+          <code className="mono">{legacyUrl || "http://127.0.0.1:3200"}</code>) is polled as
+          <code> id=local</code>.
+        </div>
+      )}
+      {sources.map((s, i) => (
+        <div key={i} className="grid gap-2 sm:grid-cols-[6rem_8rem_1fr_auto_auto] items-center">
+          <input className={inputCls} placeholder="id" value={s.id} disabled={disabled}
+                 maxLength={32}
+                 onChange={(e) => update(i, { id: e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, "") })} />
+          <input className={inputCls} placeholder="Display name" value={s.name} disabled={disabled}
+                 onChange={(e) => update(i, { name: e.target.value })} />
+          <input className={inputCls} placeholder="http://host:3200" value={s.url} disabled={disabled}
+                 onChange={(e) => update(i, { url: e.target.value })} />
+          <label className="flex items-center gap-1 text-[12px] text-ink">
+            <input type="checkbox" checked={s.enabled} disabled={disabled}
+                   onChange={(e) => update(i, { enabled: e.target.checked })} />
+            on
+          </label>
+          <button type="button" className="btn h-8 px-3 text-[12px]" disabled={disabled}
+                  onClick={() => remove(i)}>Remove</button>
+        </div>
+      ))}
+      <button type="button" className="btn h-8 px-3 text-[12px]" disabled={disabled} onClick={add}>
+        Add source
+      </button>
+    </div>
   );
 }
 

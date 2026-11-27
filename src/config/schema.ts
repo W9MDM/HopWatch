@@ -919,8 +919,25 @@ export const configSchema = z.object({
       corescope: z
         .object({
           enabled: z.boolean().default(false),
+          // Legacy single-source URL. Kept for config_overrides written before the sources list
+          // existed; the worker treats a configured url as an implicit first source with
+          // id='local' when sources is empty.
           url: z.string().default("http://127.0.0.1:3200"),
           poll_seconds: z.number().int().positive().default(30),
+          // Multi-source CoreScope ingest: each row is one CoreScope instance to poll. An id
+          // (slug) tags every mc_node row via source_id so a peer (ChiMesh, OKIMesh) does not
+          // overwrite a local row for the same pubkey - one row per source. Defaults to a single
+          // 'local' entry pointing at url above so an upgrade is a no-op.
+          sources: z
+            .array(
+              z.object({
+                id: z.string().regex(/^[a-z0-9_-]{1,32}$/).default("local"),
+                name: z.string().default(""),
+                url: z.string().default(""),
+                enabled: z.boolean().default(true),
+              }),
+            )
+            .default([]),
         })
         .default({}),
       // Native MeshCore MQTT subscriber (Phase 2). Connects to a MeshCore broker, subscribes to

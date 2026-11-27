@@ -58,9 +58,9 @@ async function upsertFromAdvert(advert: ReturnType<typeof parseMeshcorePacket>["
   const hasPos = advert.has_lat_lon && typeof advert.lat === "number" && typeof advert.lon === "number";
   await query(
     `INSERT INTO mc_node
-       (pubkey, name, role, lat, lon, position_source, first_seen, last_heard, source,
+       (pubkey, name, role, lat, lon, position_source, first_seen, last_heard, source, source_id,
         advert_count, region, battery_mv, temperature_c, raw_json)
-     VALUES (?,?,?,?,?,?,?,?,'mqtt',0,NULL,NULL,NULL,?)
+     VALUES (?,?,?,?,?,?,?,?,'mqtt',?,0,NULL,NULL,NULL,?)
      ON DUPLICATE KEY UPDATE
        name=COALESCE(VALUES(name), name),
        role=COALESCE(VALUES(role), role),
@@ -80,6 +80,7 @@ async function upsertFromAdvert(advert: ReturnType<typeof parseMeshcorePacket>["
       hasPos ? "reported" : null,
       toMysqlUtc(new Date(advert.timestamp_sec * 1000)),
       toMysqlUtc(new Date()),
+      (openedUrl || "mqtt").slice(0, 64),
       JSON.stringify(advert),
     ],
   );

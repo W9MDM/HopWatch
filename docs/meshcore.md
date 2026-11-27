@@ -146,7 +146,13 @@ Shared localStorage keys add:
 - **Phase 1b (shipped):** CoreScope REST worker poller filling `mc_node`,
   public `GET /api/v1/mc/nodes` API, admin MeshCore tab in `/admin/settings`
   with master switch + CoreScope target + announce identity fields. The
-  announce still does not transmit; Phase 3 ships the publisher.
+  announce still does not transmit; Phase 3 ships the publisher. The poller
+  now takes a **list of sources** (`meshcore.corescope.sources[]`), each with
+  an id slug, display name, URL, and enabled flag. Every row stored by a
+  given source carries that id in `mc_node.source_id`, so a peer CoreScope
+  (ChiMesh, OKIMesh) contributes its own `(pubkey, source_id)` row rather
+  than overwriting the local one. An empty sources list falls back to the
+  legacy single `corescope.url` as `id=local`.
 - **Phase 1c (shipped):** map overlay on `/map`. `MeshMap` takes an optional
   `meshcoreNodes` prop (nodes with GPS positions from `mc_node`) and renders
   each as an orange hexagon with a MeshCore-labelled popup. A `MeshCore (N)`
