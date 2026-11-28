@@ -15,6 +15,7 @@ const GROUPS: Group[] = [
   { label: "Maps", items: [
     { href: "/livemap", label: "Live map" }, { href: "/map", label: "Map" }, { href: "/graph", label: "Graph" },
     { href: "/coverage", label: "Coverage" }, { href: "/wardrive", label: "Wardrive" }, { href: "/history", label: "History" }, { href: "/replay", label: "Replay" },
+    { href: "/corescope", label: "CoreScope" },
   ] },
   { label: "Nodes", items: [
     { href: "/nodes", label: "Nodes" }, { href: "/owned-nodes", label: "Owned nodes" }, { href: "/my-reach", label: "My reach" }, { href: "/watchlist", label: "Watchlist" }, { href: "/power", label: "Power & battery" }, { href: "/fleet", label: "Fleet" },
