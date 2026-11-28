@@ -414,20 +414,27 @@ export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClai
       // showMeshCore is false or no meshcore nodes were supplied.
       if (showMeshCore) {
         const mcColor = "#f97316"; // orange-500
+        const mcSize = 18;
         for (const m of meshcoreNodes) {
           if (typeof m.lat !== "number" || typeof m.lon !== "number") continue;
           const sid = (m.source_id || "local").toString();
           if (mcSourceOff[sid]) continue;
           const c: [number, number] = [m.lon, m.lat];
           const name = m.name ?? m.pubkey.slice(0, 8);
+          // Wrapper div sized to the hexagon so MapLibre anchors on the hexagon's centre; the label
+          // is an absolutely-positioned child that extends below without affecting the wrapper's
+          // measured size. Matches buildNodeElement's structure (lib/mapicons.ts) so the anchor
+          // behaves identically to Meshtastic markers across zoom.
           const elm = document.createElement("div");
-          elm.style.cssText = `width:18px;height:18px;background:${mcColor};clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);cursor:pointer;box-shadow:0 0 0 1px ${dark ? "#0b0b0a" : "#ffffff"},0 0 6px rgba(249,115,22,.6)`;
+          elm.style.cssText = `position:relative;width:${mcSize}px;height:${mcSize}px;cursor:pointer`;
           elm.title = `${name} (MeshCore ${m.role ?? "node"})`;
+          const hex = document.createElement("div");
+          hex.style.cssText = `width:${mcSize}px;height:${mcSize}px;background:${mcColor};clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);box-shadow:0 0 0 1px ${dark ? "#0b0b0a" : "#ffffff"},0 0 6px rgba(249,115,22,.6)`;
+          elm.appendChild(hex);
           if (labels) {
             const label = document.createElement("div");
             label.textContent = name;
-            label.style.cssText = `position:absolute;top:20px;left:50%;transform:translateX(-50%);font:600 11px system-ui;color:${mcColor};text-shadow:${dark ? "0 1px 2px #000" : "0 1px 2px #fff"};white-space:nowrap;pointer-events:none`;
-            elm.style.position = "relative";
+            label.style.cssText = `position:absolute;top:${mcSize + 2}px;left:50%;transform:translateX(-50%);font:600 11px system-ui;color:${mcColor};text-shadow:${dark ? "0 1px 2px #000" : "0 1px 2px #fff"};white-space:nowrap;pointer-events:none`;
             elm.appendChild(label);
           }
           const html =
