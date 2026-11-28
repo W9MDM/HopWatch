@@ -344,6 +344,60 @@ export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClai
         showPopup(e.lngLat.toArray() as [number, number], html);
       });
 
+      // MeshCore layer goes in FIRST so it becomes the bottom layer of HTML markers: a dense cluster
+      // of hexagons (hundreds of nodes in one metro) was painting on top of the Meshtastic icons and
+      // reading as a giant orange blob. Keeping it underneath lets the Meshtastic markers and link
+      // lines read through; the hexagons also get a slight transparency so overlapping shapes no
+      // longer merge into a solid mass. No link lines (MeshCore adverts carry no edges). Skipped
+      // silently when showMeshCore is false or no meshcore nodes were supplied.
+      if (showMeshCore) {
+        const mcColor = "#f97316"; // orange-500
+        const mcFill = "rgba(249,115,22,0.7)"; // same hue, 70% opacity, so dense clusters do not blob
+        const mcSize = 18;
+        for (const m of meshcoreNodes) {
+          if (typeof m.lat !== "number" || typeof m.lon !== "number") continue;
+          const sid = (m.source_id || "local").toString();
+          if (mcSourceOff[sid]) continue;
+          const c: [number, number] = [m.lon, m.lat];
+          const name = m.name ?? m.pubkey.slice(0, 8);
+          // Mirror lib/mapicons.ts buildNodeElement exactly: OUTER div is unpositioned and only
+          // carries the cursor; MapLibre wraps this in its own absolute container and anchors on
+          // its offset box. INNER div is the sized, position-relative container that holds the
+          // hexagon and the absolutely-positioned label. Deviating from this (setting position or
+          // explicit size on the outer div) nudges MapLibre's anchor calculation, which was
+          // placing MeshCore hexagons hundreds of pixels off their geographic coordinates at low
+          // zooms (seen as a vertical column of hexagons marching south of the US).
+          const elm = document.createElement("div");
+          elm.style.cursor = "pointer";
+          elm.title = `${name} (MeshCore ${m.role ?? "node"})`;
+          const inner = document.createElement("div");
+          inner.style.cssText = `position:relative;width:${mcSize}px;height:${mcSize}px`;
+          const hex = document.createElement("div");
+          hex.style.cssText = `width:${mcSize}px;height:${mcSize}px;background:${mcFill};clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);filter:drop-shadow(0 0 2px ${dark ? "rgba(0,0,0,.9)" : "rgba(255,255,255,.9)"})`;
+          inner.appendChild(hex);
+          if (labels) {
+            const label = document.createElement("div");
+            label.textContent = name;
+            label.style.cssText = `position:absolute;top:${mcSize + 2}px;left:50%;transform:translateX(-50%);font:600 11px system-ui;color:${mcColor};text-shadow:${dark ? "0 1px 2px #000" : "0 1px 2px #fff"};white-space:nowrap;pointer-events:none`;
+            inner.appendChild(label);
+          }
+          elm.appendChild(inner);
+          const html =
+            `<div style="font:12px 'Segoe UI',system-ui;min-width:220px;background:${popBg};color:${popText};border:1px solid ${mcColor};border-radius:8px;padding:9px 11px;box-shadow:0 4px 14px rgba(0,0,0,.5)">` +
+            `<div style="font-weight:700;font-size:11px;letter-spacing:.06em;color:${mcColor}">MESHCORE</div>` +
+            `<div style="font-weight:700;font-size:13px;margin-top:2px">${esc(name)}</div>` +
+            `<div style="color:${popFaint};font-family:monospace;font-size:10px;margin-bottom:6px;word-break:break-all">${esc(m.pubkey)}</div>` +
+            `<div style="display:grid;gap:2px">` +
+            row("Role", esc(m.role ?? "unknown")) +
+            row("Position", `${m.lat.toFixed(4)}, ${m.lon.toFixed(4)}`) +
+            row("Last heard", ageStr(m.last_heard)) +
+            `</div></div>`;
+          elm.addEventListener("mouseenter", () => showPopup(c, html));
+          elm.addEventListener("mouseleave", scheduleClose);
+          markers.push(new maplibregl.Marker({ element: elm, anchor: "center" }).setLngLat(c).addTo(map));
+        }
+      }
+
       if (showMeshtastic) for (const n of real) {
         const c = at(n.node_id);
         if (!c) continue;
@@ -408,60 +462,6 @@ export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClai
         markers.push(new maplibregl.Marker({ element: elm, anchor: "center" }).setLngLat(c).addTo(map));
       }
 
-      // MeshCore layer: hexagon markers in a fixed orange. Rendered after the Meshtastic layer so
-      // overlapping nodes stay legible; a MeshCore marker sits beside its nearest Meshtastic one
-      // rather than on top. No link lines (MeshCore adverts carry no edges). Skipped silently when
-      // showMeshCore is false or no meshcore nodes were supplied.
-      if (showMeshCore) {
-        const mcColor = "#f97316"; // orange-500
-        const mcSize = 18;
-        for (const m of meshcoreNodes) {
-          if (typeof m.lat !== "number" || typeof m.lon !== "number") continue;
-          const sid = (m.source_id || "local").toString();
-          if (mcSourceOff[sid]) continue;
-          const c: [number, number] = [m.lon, m.lat];
-          const name = m.name ?? m.pubkey.slice(0, 8);
-          // Wrapper div sized to the hexagon so MapLibre anchors on the hexagon's centre; the label
-          // is an absolutely-positioned child that extends below without affecting the wrapper's
-          // measured size. Matches buildNodeElement's structure (lib/mapicons.ts) so the anchor
-          // behaves identically to Meshtastic markers across zoom.
-          // Mirror lib/mapicons.ts buildNodeElement exactly: OUTER div is unpositioned and only
-          // carries the cursor; MapLibre wraps this in its own absolute container and anchors on
-          // its offset box. INNER div is the sized, position-relative container that holds the
-          // hexagon and the absolutely-positioned label. Deviating from this (setting position or
-          // explicit size on the outer div) nudges MapLibre's anchor calculation, which was
-          // placing MeshCore hexagons hundreds of pixels off their geographic coordinates at low
-          // zooms (seen as a vertical column of hexagons marching south of the US).
-          const elm = document.createElement("div");
-          elm.style.cursor = "pointer";
-          elm.title = `${name} (MeshCore ${m.role ?? "node"})`;
-          const inner = document.createElement("div");
-          inner.style.cssText = `position:relative;width:${mcSize}px;height:${mcSize}px`;
-          const hex = document.createElement("div");
-          hex.style.cssText = `width:${mcSize}px;height:${mcSize}px;background:${mcColor};clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);filter:drop-shadow(0 0 2px ${dark ? "rgba(0,0,0,.9)" : "rgba(255,255,255,.9)"})`;
-          inner.appendChild(hex);
-          if (labels) {
-            const label = document.createElement("div");
-            label.textContent = name;
-            label.style.cssText = `position:absolute;top:${mcSize + 2}px;left:50%;transform:translateX(-50%);font:600 11px system-ui;color:${mcColor};text-shadow:${dark ? "0 1px 2px #000" : "0 1px 2px #fff"};white-space:nowrap;pointer-events:none`;
-            inner.appendChild(label);
-          }
-          elm.appendChild(inner);
-          const html =
-            `<div style="font:12px 'Segoe UI',system-ui;min-width:220px;background:${popBg};color:${popText};border:1px solid ${mcColor};border-radius:8px;padding:9px 11px;box-shadow:0 4px 14px rgba(0,0,0,.5)">` +
-            `<div style="font-weight:700;font-size:11px;letter-spacing:.06em;color:${mcColor}">MESHCORE</div>` +
-            `<div style="font-weight:700;font-size:13px;margin-top:2px">${esc(name)}</div>` +
-            `<div style="color:${popFaint};font-family:monospace;font-size:10px;margin-bottom:6px;word-break:break-all">${esc(m.pubkey)}</div>` +
-            `<div style="display:grid;gap:2px">` +
-            row("Role", esc(m.role ?? "unknown")) +
-            row("Position", `${m.lat.toFixed(4)}, ${m.lon.toFixed(4)}`) +
-            row("Last heard", ageStr(m.last_heard)) +
-            `</div></div>`;
-          elm.addEventListener("mouseenter", () => showPopup(c, html));
-          elm.addEventListener("mouseleave", scheduleClose);
-          markers.push(new maplibregl.Marker({ element: elm, anchor: "center" }).setLngLat(c).addTo(map));
-        }
-      }
     });
 
     return () => {
