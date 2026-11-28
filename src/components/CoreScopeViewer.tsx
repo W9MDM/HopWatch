@@ -9,9 +9,9 @@ interface CoreScopeSource { id: string; name: string; url: string; enabled: bool
 // an admin's choice sticks across page loads.
 export function CoreScopeViewer({ sources, subsystemOn }: { sources: CoreScopeSource[]; subsystemOn: boolean }) {
   const [sel, setSel] = useState<string>(() => {
-    // Default to id='local' (our own CoreScope at corescope.example.com) when it is present and
+    // Default to id='local' (our own CoreScope at corescope.nwimesh.net) when it is present and
     // reachable; fall back to the first non-loopback source, then any source. This keeps the
-    // picker showing HopWatch data by default rather than a peer network's.
+    // picker showing NWIMesh data by default rather than a peer network's.
     const ours = sources.find((s) => s.id === "local" && !s.loopback);
     const firstReachable = sources.find((s) => !s.loopback);
     return (ours ?? firstReachable ?? sources[0])?.id ?? "";
@@ -70,9 +70,11 @@ export function CoreScopeViewer({ sources, subsystemOn }: { sources: CoreScopeSo
         <iframe
           key={current.id}
           // Open directly on the Live map tab. CoreScope's own nav lets the viewer switch to
-          // Home/Packets/Nodes from inside the iframe; defaulting to /live gets the most useful
-          // view in front of them without an extra click.
-          src={`${current.url.replace(/\/+$/, "")}/live`}
+          // Home/Packets/Nodes from inside the iframe; defaulting to /live#/live gets the most
+          // useful view in front of them without an extra click. The `#/live` hash is CoreScope's
+          // own client-side route for the live tab inside the /live page, so the embedded page
+          // lands on the live map rather than whatever hash CoreScope last remembered.
+          src={`${current.url.replace(/\/+$/, "")}/live#/live`}
           title={`CoreScope live map - ${current.name || current.id}`}
           className="h-[calc(100vh-240px)] min-h-[520px] w-full rounded-xl border border-line bg-canvas"
           // sandbox omitted intentionally - CoreScope needs scripts and same-origin fetches to its
