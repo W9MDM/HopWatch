@@ -3,6 +3,7 @@ import type { HopWatchConfig } from "../config/schema.ts";
 import { query } from "../db/client.ts";
 import { toMysqlUtc } from "../lib/time.ts";
 import { parseMeshcorePacket } from "../meshcore/parse.ts";
+import { identityPubkeyHex } from "../meshcore/identity.ts";
 
 // Phase 2: native MeshCore MQTT subscriber. Connects to a configured broker, subscribes to the
 // MeshCore topic tree, decodes the Dutch-MeshCore JSON envelope that wraps the raw MeshCore
@@ -30,10 +31,27 @@ function ingestCfg(cfg: HopWatchConfig): IngestConfig | null {
 let client: MqttClient | null = null;
 let openedUrl = "";
 let openedTopic = "";
+let brokerSlug = "mqtt";
+let selfPubkey: string | null = null; // our own ingest-identity pubkey, used to drop self-echoes
 let received = 0;
 let ingested = 0;
 let signatureInvalid = 0;
 let parseErrors = 0;
+let selfEchoes = 0;
+
+/** Compact slug for an MQTT broker URL. Uses the hostname (plus a non-default port suffix) so the
+ *  source_id tag stays readable and fits the VARCHAR(64) column without the schema noise. */
+function brokerSlugFor(url: string): string {
+  try {
+    const u = new URL(url);
+    const host = (u.hostname || "mqtt").toLowerCase();
+    const defaultPort = u.protocol === "mqtts:" || u.protocol === "wss:" ? "8883" : "1883";
+    const portTag = u.port && u.port !== defaultPort ? `-${u.port}` : "";
+    return `${host}${portTag}`.slice(0, 64);
+  } catch {
+    return "mqtt";
+  }
+}
 
 interface DutchEnvelope {
   origin?: string;
@@ -55,6 +73,11 @@ function envelopeHex(env: DutchEnvelope): string | null {
 async function upsertFromAdvert(advert: ReturnType<typeof parseMeshcorePacket>["advert"]): Promise<void> {
   if (!advert) return;
   if (!advert.signature_valid) { signatureInvalid++; return; }
+  // Drop our own ingest-identity advert bouncing back off the local broker. Writing a self-echo row
+  // would clutter the map and show up as a bogus MeshCore source toggle (seen as "mqtt://..." in
+  // v0.3.2). The announce publisher already keeps its own audit in mc_announce_log; we do not need
+  // a redundant mc_node row for the HopWatch ingest.
+  if (selfPubkey && advert.pubkey === selfPubkey) { selfEchoes++; return; }
   const hasPos = advert.has_lat_lon && typeof advert.lat === "number" && typeof advert.lon === "number";
   await query(
     `INSERT INTO mc_node
@@ -80,7 +103,7 @@ async function upsertFromAdvert(advert: ReturnType<typeof parseMeshcorePacket>["
       hasPos ? "reported" : null,
       toMysqlUtc(new Date(advert.timestamp_sec * 1000)),
       toMysqlUtc(new Date()),
-      (openedUrl || "mqtt").slice(0, 64),
+      brokerSlug,
       JSON.stringify(advert),
     ],
   );
@@ -152,11 +175,15 @@ export async function reconcileMeshcoreIngest(cfg: HopWatchConfig): Promise<stri
   client = c;
   openedUrl = brokerUrl;
   openedTopic = topicFilter;
-  return `[worker] meshcore ingest subscribed to ${brokerUrl} ${topicFilter}`;
+  brokerSlug = brokerSlugFor(brokerUrl);
+  // Cache our own ingest pubkey once per reconnect so handleMessage can drop self-echoes without a
+  // DB round trip per packet. Missing identity (never generated) is fine; the check stays off.
+  try { selfPubkey = (await identityPubkeyHex())?.pubkey?.toLowerCase() ?? null; } catch { selfPubkey = null; }
+  return `[worker] meshcore ingest subscribed to ${brokerUrl} ${topicFilter} (source_id=${brokerSlug})`;
 }
 
 /** Stats snapshot for the admin UI. */
-export function meshcoreIngestStats(): { connected: boolean; broker_url: string; topic_filter: string; received: number; ingested: number; signature_invalid: number; parse_errors: number } {
+export function meshcoreIngestStats(): { connected: boolean; broker_url: string; topic_filter: string; received: number; ingested: number; signature_invalid: number; parse_errors: number; self_echoes: number } {
   return {
     connected: !!(client && client.connected),
     broker_url: openedUrl,
@@ -165,5 +192,6 @@ export function meshcoreIngestStats(): { connected: boolean; broker_url: string;
     ingested,
     signature_invalid: signatureInvalid,
     parse_errors: parseErrors,
+    self_echoes: selfEchoes,
   };
 }
