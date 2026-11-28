@@ -86,14 +86,15 @@ export default async function MapPage({ searchParams }: { searchParams: Promise<
     const cfg = await effectiveConfig();
     const mc = (cfg as unknown as { meshcore?: { enabled?: boolean } }).meshcore;
     if (mc?.enabled) {
-      const rows = await query<{ pubkey: string; name: string | null; role: string | null; lat: number | null; lon: number | null; last_heard: string | null }>(
-        `SELECT pubkey, name, role, lat, lon, last_heard FROM mc_node
+      const rows = await query<{ pubkey: string; name: string | null; role: string | null; lat: number | null; lon: number | null; last_heard: string | null; source_id: string }>(
+        `SELECT pubkey, name, role, lat, lon, last_heard, source_id FROM mc_node
           WHERE lat IS NOT NULL AND lon IS NOT NULL
           ORDER BY last_heard DESC LIMIT 2000`,
       );
       meshcoreNodes = rows.map((r) => ({
         pubkey: r.pubkey, name: r.name, role: r.role,
         lat: Number(r.lat), lon: Number(r.lon), last_heard: r.last_heard,
+        source_id: r.source_id,
       }));
     }
   } catch { /* meshcore layer simply not rendered if the table is absent */ }

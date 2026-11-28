@@ -117,6 +117,7 @@ function jitteredPositions(nodes: MapNode[]): Map<number, [number, number]> {
 export interface MeshCoreMapNode {
   pubkey: string; name: string | null; role: string | null;
   lat: number; lon: number; last_heard: string | null;
+  source_id?: string | null;
 }
 
 export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClaim = false, defaultMaxAgeMin = 0, defaultCenter = null, comparison = [], canCompare = false, meshcoreNodes = [] }: {
@@ -148,6 +149,29 @@ export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClai
   // MeshCore overlay. Controlled by a persistent localStorage toggle; defaults on when the server
   // passes any meshcore nodes, off otherwise so a Meshtastic-only install shows no extra chrome.
   const [showMeshCore, setShowMeshCore] = useState(meshcoreNodes.length > 0);
+  // Meshtastic layer toggle. Default on since Meshtastic is the primary network; lets a viewer who
+  // wants to look at MeshCore in isolation hide the Meshtastic nodes, links, and estimates.
+  const [showMeshtastic, setShowMeshtastic] = useState(true);
+  // Per-source MeshCore filter (local / chimesh / okimesh / ...). Derived from the source_id each
+  // mc_node row carries; each source gets its own on/off so a viewer can isolate one network inside
+  // the MeshCore overlay. Missing entry = on (defaults to visible when a new source first appears).
+  const [mcSourceOff, setMcSourceOff] = useState<Record<string, boolean>>({});
+  const mcSources = useMemo(() => {
+    const seen = new Map<string, number>();
+    for (const m of meshcoreNodes) {
+      const id = (m.source_id || "local").toString();
+      seen.set(id, (seen.get(id) ?? 0) + 1);
+    }
+    return Array.from(seen.entries()).map(([id, count]) => ({ id, count }));
+  }, [meshcoreNodes]);
+  const sourceOn = (id: string) => !mcSourceOff[id];
+  const toggleSource = (id: string) => {
+    setMcSourceOff((prev) => {
+      const next = { ...prev, [id]: !prev[id] };
+      try { localStorage.setItem("hopwatch_map_mc_source_off", JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+  };
   const persist = (key: string, v: boolean) => { try { localStorage.setItem(key, v ? "1" : "0"); } catch { /* ignore */ } };
   const setLink = (k: keyof LinkTypes, v: boolean) => {
     setLinkTypes((prev) => { const next = { ...prev, [k]: v }; try { localStorage.setItem("hopwatch_map_linktypes", JSON.stringify(next)); } catch { /* ignore */ } return next; });
@@ -165,6 +189,11 @@ export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClai
     const mcPref = localStorage.getItem("hopwatch_map_show_meshcore");
     if (mcPref === "0") setShowMeshCore(false);
     else if (mcPref === "1") setShowMeshCore(true);
+    if (localStorage.getItem("hopwatch_map_show_meshtastic") === "0") setShowMeshtastic(false);
+    try {
+      const raw = localStorage.getItem("hopwatch_map_mc_source_off");
+      if (raw) setMcSourceOff(JSON.parse(raw) as Record<string, boolean>);
+    } catch { /* ignore */ }
     // Max-age is not persisted per-browser: the admin-configured default is authoritative and
     // the slider is a live, non-sticky adjustment (see defaultMaxAgeMin).
     try {
@@ -238,7 +267,7 @@ export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClai
       }
     };
 
-    const linkFeatures = filterLinks(links, linkTypes)
+    const linkFeatures = (showMeshtastic ? filterLinks(links, linkTypes) : [])
       .map((l) => {
         const g = at(l.gateway_id), n = at(l.node_id);
         if (!g || !n) return null;
@@ -315,7 +344,7 @@ export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClai
         showPopup(e.lngLat.toArray() as [number, number], html);
       });
 
-      for (const n of real) {
+      if (showMeshtastic) for (const n of real) {
         const c = at(n.node_id);
         if (!c) continue;
         const name = n.long_name ?? n.short_name ?? formatNodeId(n.node_id);
@@ -352,7 +381,7 @@ export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClai
       }
 
       // Estimated (non-GPS) nodes: distinct dashed marker at the estimate centre.
-      for (const n of estimated) {
+      if (showMeshtastic) for (const n of estimated) {
         const c: [number, number] = [n.longitude, n.latitude];
         const name = n.long_name ?? n.short_name ?? formatNodeId(n.node_id);
         const labelName = shortNames ? (n.short_name ?? n.long_name ?? formatNodeId(n.node_id)) : name;
@@ -387,6 +416,8 @@ export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClai
         const mcColor = "#f97316"; // orange-500
         for (const m of meshcoreNodes) {
           if (typeof m.lat !== "number" || typeof m.lon !== "number") continue;
+          const sid = (m.source_id || "local").toString();
+          if (mcSourceOff[sid]) continue;
           const c: [number, number] = [m.lon, m.lat];
           const name = m.name ?? m.pubkey.slice(0, 8);
           const elm = document.createElement("div");
@@ -420,7 +451,7 @@ export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClai
       for (const m of markers) m.remove();
       map.remove();
     };
-  }, [nodes, links, tile, router, dark, labels, shortNames, showEst, showAccuracy, rfOnly, ageIdx, newIdx, hopIdx, nodeType, model, linkTypes, canClaim, comparison, showCompare, meshcoreNodes, showMeshCore]);
+  }, [nodes, links, tile, router, dark, labels, shortNames, showEst, showAccuracy, rfOnly, ageIdx, newIdx, hopIdx, nodeType, model, linkTypes, canClaim, comparison, showCompare, meshcoreNodes, showMeshCore, showMeshtastic, mcSourceOff]);
 
   const ctl = (active: boolean) => cn("rounded-md border px-3 py-1 text-[12px] font-medium shadow",
     dark ? "border-line-strong bg-surface text-ink" : "border-neutral-300 bg-white text-neutral-900", !active && "opacity-70");
@@ -429,6 +460,10 @@ export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClai
   const setNew = (i: number) => { setNewIdx(i); try { localStorage.setItem("hopwatch_map_newnodes", String(i)); } catch { /* ignore */ } };
   const setHops = (i: number) => { setHopIdx(i); try { localStorage.setItem("hopwatch_map_maxhops", String(i)); } catch { /* ignore */ } };
   const layerToggles = [
+    // Network master toggles come first so a viewer can hide an entire mesh (Meshtastic or
+    // MeshCore) in one click; per-source MeshCore filters appear below.
+    { key: "mt", label: `Meshtastic (${nodes.length})`, checked: showMeshtastic,
+      onChange: (v: boolean) => { setShowMeshtastic(v); persist("hopwatch_map_show_meshtastic", v); } },
     { key: "names", label: "Node names", checked: labels, onChange: (v: boolean) => { setLabels(v); persist("hopwatch_map_labels", v); } },
     { key: "shortnames", label: "Short names", checked: shortNames, onChange: (v: boolean) => { setShortNames(v); persist("hopwatch_map_shortnames", v); } },
     { key: "ld", label: "Direct links", checked: linkTypes.direct, onChange: (v: boolean) => setLink("direct", v) },
@@ -440,9 +475,18 @@ export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClai
     // Terrain-vs-measured overlay: only offered to viewers whose role grants the link-budget module,
     // since it exposes terrain-derived data.
     ...(canCompare ? [{ key: "cmp", label: "Terrain vs measured", checked: showCompare, onChange: (v: boolean) => { setShowCompare(v); persist("hopwatch_map_compare", v); } }] : []),
-    // MeshCore layer: only offered when the server actually supplied MeshCore nodes, so a
-    // Meshtastic-only install (meshcore.enabled=false) sees no extra chrome.
+    // MeshCore layer: master on/off, plus one toggle per source (local / chimesh / okimesh / ...).
+    // Only offered when the server actually supplied MeshCore nodes, so a Meshtastic-only install
+    // (meshcore.enabled=false) sees no extra chrome.
     ...(meshcoreNodes.length > 0 ? [{ key: "mc", label: `MeshCore (${meshcoreNodes.length})`, checked: showMeshCore, onChange: (v: boolean) => { setShowMeshCore(v); persist("hopwatch_map_show_meshcore", v); } }] : []),
+    ...(meshcoreNodes.length > 0 && showMeshCore && mcSources.length > 1
+      ? mcSources.map((s) => ({
+          key: `mcs-${s.id}`,
+          label: `  MeshCore: ${s.id} (${s.count})`,
+          checked: sourceOn(s.id),
+          onChange: () => toggleSource(s.id),
+        }))
+      : []),
   ];
 
   function applyFilter(next: Filter) {
