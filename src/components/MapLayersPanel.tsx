@@ -61,6 +61,7 @@ export const AGE_STEPS = [
   { label: "5m", min: 5 },
   { label: "1h", min: 60 },
   { label: "6h", min: 360 },
+  { label: "12h", min: 720 },
   { label: "1d", min: 1440 },
   { label: "7d", min: 10080 },
   { label: "All", min: Infinity },
