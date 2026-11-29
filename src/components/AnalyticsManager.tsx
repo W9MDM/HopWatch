@@ -7,6 +7,7 @@ export interface AnalyticsSettings {
   records: { enabled: boolean };
   health_score: { weights: Record<string, number> };
   rollups: { refold_hours: number };
+  resilience: { enabled: boolean; window_days: number };
 }
 
 const HEALTH_KEYS: { key: string; label: string }[] = [
@@ -58,6 +59,18 @@ export function AnalyticsManager({ initial }: { initial: AnalyticsSettings }) {
         </label>
         <label className="flex items-center gap-2 text-[13px] text-ink">
           <input type="checkbox" checked={s.records.enabled} onChange={(e) => setS({ ...s, records: { enabled: e.target.checked } })} /> Maintain records board
+        </label>
+      </div>
+
+      <div className="flex flex-wrap items-end gap-6 border-t border-line pt-3">
+        <label className="space-y-1">
+          <span className="block stat-label">Resilience link window (days)</span>
+          <input className={inp} type="number" min={1} max={30} value={String(s.resilience.window_days)}
+            onChange={(e) => setS({ ...s, resilience: { ...s.resilience, window_days: Number(e.target.value) } })} />
+          <p className="text-[11px] text-ink-faint">Zero-hop RF links (direct receptions + NeighborInfo) seen in this window form the graph behind Mesh resilience: critical relays, cut nodes, the failure simulation and sub-mesh clusters.</p>
+        </label>
+        <label className="flex items-center gap-2 text-[13px] text-ink">
+          <input type="checkbox" checked={s.resilience.enabled} onChange={(e) => setS({ ...s, resilience: { ...s.resilience, enabled: e.target.checked } })} /> Compute mesh resilience
         </label>
       </div>
 

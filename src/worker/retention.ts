@@ -84,7 +84,7 @@ export async function runRetention(): Promise<void> {
   //    lock). 0 disables. These grow with chat / mobile-node / traceroute volume.
   const evtDays = cfg.retention.event_history_days;
   if (evtDays > 0) {
-    for (const tbl of ["text_message", "node_position_events", "node_identity_events", "link_events"]) {
+    for (const tbl of ["text_message", "message_reach", "message_reach_gateway", "node_position_events", "node_identity_events", "link_events"]) {
       await duty(tbl, () => getPool().execute(
         `DELETE FROM ${tbl} WHERE observed_at < (UTC_TIMESTAMP() - INTERVAL ? DAY) LIMIT 50000`,
         [evtDays],

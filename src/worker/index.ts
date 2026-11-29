@@ -30,6 +30,8 @@ import { installRestartWatcher } from "../lib/servicecontrol.ts";
 import { failInterruptedSends } from "../db/tx.ts";
 import { runNodeDbMaint } from "./nodedbmaint.ts";
 import { runRegistryAnnounce } from "./registry.ts";
+import { computeMessageReach } from "./msgreach.ts";
+import { computeResilience } from "./resilience.ts";
 
 // A setInterval whose async body never overlaps itself: if the previous run is still in flight when
 // the timer fires, that tick is skipped. Without this, a slow tick (e.g. a multi-second node TX
@@ -131,6 +133,11 @@ async function main(): Promise<void> {
       });
       await safe("health-score", () => computeHealthScore(c));
       if (c.analytics.records.enabled) await safe("records", updateRecords);
+      // Message reachability: settled text broadcasts -> message_reach (bounded batch per tick).
+      await safe("message-reach", async () => {
+        const n = await computeMessageReach();
+        if (n) console.log(`[worker] computed reach for ${n} message(s)`);
+      });
   }));
 
   // Slow loop: daily rollups + retention + spam + digest + weather + link budget every 30 min.
@@ -169,6 +176,10 @@ async function main(): Promise<void> {
       await safe("nodedb-maint", () => runNodeDbMaint());
       await safe("registry-announce", async () => {
         if (await runRegistryAnnounce(c)) console.log("[worker] announced this instance to the registry hub");
+      });
+      await safe("resilience", async () => {
+        const t0 = Date.now();
+        if (await computeResilience(c)) console.log(`[worker] mesh resilience snapshot in ${Date.now() - t0} ms`);
       });
       await safe("position-estimation", async () => {
         const written = await estimatePositions(c);
@@ -216,6 +227,7 @@ async function main(): Promise<void> {
     await safe("spam-scores", () => updateSpamScores(c));
     await safe("baselines", () => updateBaselines(c));
     await safe("health-score", () => computeHealthScore(c));
+    await safe("resilience", () => computeResilience(c));
   });
   // One-off terrain compute for the candidate MeshCore backbone links, off the request path and
   // idempotent, so a fresh deploy fills meshcore_link without waiting for the 30 min slow loop.

@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 const HEALTH_KEYS = ["utilization", "delivery_ratio", "gateway_coverage", "active_node_trend", "anomalies"] as const;
 
-// Analytics tuning: spam-score window, records toggle, health-score weights. DB-backed override
+// Analytics tuning: spam-score window, records toggle, health-score weights, resilience graph. DB-backed override
 // (admin-editable, hot-reloads via effectiveConfig on the worker). No env var, no YAML source.
 export async function GET(req: NextRequest) {
   const guard = await requireAdmin(req);
@@ -18,6 +18,7 @@ export async function GET(req: NextRequest) {
     records: { enabled: a.records.enabled },
     health_score: { weights: a.health_score.weights },
     rollups: { refold_hours: a.rollups.refold_hours },
+    resilience: { enabled: a.resilience.enabled, window_days: a.resilience.window_days },
   });
 }
 
@@ -42,6 +43,7 @@ export async function POST(req: NextRequest) {
       records: { enabled: b.records?.enabled !== false },
       health_score: { weights },
       rollups: { refold_hours: Math.round(num(b.rollups?.refold_hours, 6, 0, 168)) },
+      resilience: { enabled: b.resilience?.enabled !== false, window_days: Math.round(num(b.resilience?.window_days, 7, 1, 30)) },
     },
   };
 

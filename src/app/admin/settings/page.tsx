@@ -129,6 +129,7 @@ export default async function AdminSettingsPage() {
       records: { enabled: eff.analytics.records.enabled },
       health_score: { weights: eff.analytics.health_score.weights },
       rollups: { refold_hours: eff.analytics.rollups.refold_hours },
+      resilience: { enabled: eff.analytics.resilience.enabled, window_days: eff.analytics.resilience.window_days },
     };
     general = {
       display: { brand_name: eff.server.ui.brand_name, brand_icon: eff.server.ui.brand_icon, local_timezone: eff.server.local_timezone, public_url: eff.server.public_url, temperature_unit: eff.server.ui.temperature_unit, tile: eff.server.ui.tile_provider, tile_dark: eff.server.ui.tile_provider_dark },

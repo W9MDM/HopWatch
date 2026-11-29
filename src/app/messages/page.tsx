@@ -11,6 +11,7 @@ import { formatNodeId } from "../../meshtastic/types.ts";
 import { cn } from "../../lib/cn.ts";
 import { AutoRefresh } from "../../components/AutoRefresh.tsx";
 import { DbError } from "../../components/DbError.tsx";
+import { ReachBadge } from "../../components/ReachBadge.tsx";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -35,6 +36,7 @@ interface ThreadItem {
   key: string; timeMs: number; time: string; origin: "rx" | "tx";
   fromNodeId: number | null; fromName: string; channel: string | null; body: string;
   toNode?: number | null; state?: string; broker?: string | null; topic?: string | null;
+  packetId?: number | null; reach?: { gateways: number; direct: number } | null;
 }
 
 type SP = Record<string, string | string[] | undefined>;
@@ -71,6 +73,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
     ...rx.map((m) => ({
       key: `rx${m.id}`, timeMs: ms(m.observed_at), time: m.observed_at, origin: "rx" as const,
       fromNodeId: m.from_node_id, fromName: m.from_name ?? formatNodeId(m.from_node_id), channel: m.channel_id, body: m.body, toNode: m.to_node_id, broker: m.source_broker_id, topic: m.source_topic,
+      packetId: m.source_packet_id, reach: m.reach,
     })),
     ...tx.map((t) => ({
       key: `tx${t.id}`, timeMs: ms(t.sent_at ?? t.created_at), time: t.sent_at ?? t.created_at, origin: "tx" as const,
@@ -98,6 +101,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <Link className="btn btn-outline h-8 px-3 text-[13px]" href="/messages/reach">Message reach</Link>
           <Link className="btn btn-outline h-8 px-3 text-[13px]" href="/messages/chat">Open chat</Link>
           <AutoRefresh />
         </div>
@@ -204,6 +208,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
                 <td className="mono text-[11px] text-ink-faint">{m.origin === "tx" ? "-" : (m.broker ?? "unknown")}</td>
                 <td className="mono max-w-[220px] truncate text-[11px] text-ink-faint" title={m.topic ?? ""}>{m.origin === "tx" ? "-" : (m.topic ?? "-")}</td>
                 <td className="text-ink">
+                  {m.origin === "rx" && <span className="float-right ml-2"><ReachBadge packetId={m.packetId ?? null} reach={m.reach ?? null} /></span>}
                   {m.body}
                   {m.origin === "tx" && m.state && <span className={cn("ml-2 text-[11px]", STATE_TONE[m.state] ?? "text-ink-faint")}>[{m.state}]</span>}
                 </td>

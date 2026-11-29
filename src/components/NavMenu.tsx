@@ -13,7 +13,7 @@ interface Group { label: string; href?: string; items?: Item[] }
 const GROUPS: Group[] = [
   { label: "Dashboard", href: "/" },
   { label: "Maps", items: [
-    { href: "/livemap", label: "Live map" }, { href: "/map", label: "Map" }, { href: "/graph", label: "Graph" },
+    { href: "/livemap", label: "Live map" }, { href: "/map", label: "Map" }, { href: "/graph", label: "Graph" }, { href: "/graph/resilience", label: "Resilience" },
     { href: "/coverage", label: "Coverage" }, { href: "/wardrive", label: "Wardrive" }, { href: "/history", label: "History" }, { href: "/replay", label: "Replay" },
     { href: "/corescope", label: "CoreScope" },
   ] },
@@ -22,7 +22,7 @@ const GROUPS: Group[] = [
     { href: "/new-nodes", label: "New nodes" }, { href: "/ghosts", label: "Ghosts" },
   ] },
   { label: "Traffic", items: [
-    { href: "/packets", label: "Packets" }, { href: "/messages", label: "Messages" }, { href: "/traceroutes", label: "Traceroutes" }, { href: "/backbone", label: "Backbone" },
+    { href: "/packets", label: "Packets" }, { href: "/messages", label: "Messages" }, { href: "/messages/reach", label: "Message reach" }, { href: "/traceroutes", label: "Traceroutes" }, { href: "/backbone", label: "Backbone" },
     { href: "/gateways", label: "Gateways" }, { href: "/brokers", label: "MQTT brokers" }, { href: "/matrix", label: "Matrix" },
   ] },
   { label: "Analytics", items: [

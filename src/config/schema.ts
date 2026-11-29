@@ -412,6 +412,15 @@ const analytics = z
         refold_hours: z.number().int().nonnegative().max(168).default(6),
       })
       .default({}),
+    // Mesh resilience (/graph/resilience): critical relays, cut nodes, failure simulation and
+    // sub-mesh clusters over the zero-hop RF link graph (direct receptions + NeighborInfo seen in
+    // the last window_days). Computed by the worker's slow loop into mesh_resilience.
+    resilience: z
+      .object({
+        enabled: z.boolean().default(true),
+        window_days: z.number().int().min(1).max(30).default(7),
+      })
+      .default({}),
   })
   .default({});
 

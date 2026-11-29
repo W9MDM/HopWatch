@@ -3,6 +3,7 @@
 import { query, clampLimit } from "./client.ts";
 import { toMysqlUtc, localDayStartUtc } from "../lib/time.ts";
 import { haversineKm } from "../lib/geo.ts";
+import { formatNodeId } from "../meshtastic/types.ts";
 import { networkCondition } from "../lib/condition.ts";
 import type { UptimePoint } from "../lib/uptime.ts";
 
@@ -2165,22 +2166,55 @@ export async function ghostNodes(maxReceptions = 3, limit = 300): Promise<GhostR
   );
 }
 
+/** How many distinct gateways heard a message, total and over a zero-hop RF link. */
+export interface MessageReach { gateways: number; direct: number }
+
+/**
+ * Per-packet reception reach for a batch of messages: distinct RF gateways that heard each packet
+ * (MQTT self/injected copies excluded, Rule 4) and how many of those heard it direct. One query for
+ * the whole batch; `uq_rx (packet_id, gateway_id, rx_time)` plus the rx_time window keeps it to an
+ * index probe in the few partitions that can hold the receptions (partition-key rule).
+ */
+export async function messageReach(rows: { source_packet_id: number | null; observed_at: string }[]): Promise<Map<number, MessageReach>> {
+  const out = new Map<number, MessageReach>();
+  const withPkt = rows.filter((r) => r.source_packet_id != null);
+  if (!withPkt.length) return out;
+  const ids = [...new Set(withPkt.map((r) => Number(r.source_packet_id)))];
+  const times = withPkt.map((r) => new Date(String(r.observed_at).replace(" ", "T") + "Z").getTime()).filter(Number.isFinite);
+  const from = toMysqlUtc(new Date(Math.min(...times) - 15 * 60_000));
+  const to = toMysqlUtc(new Date(Math.max(...times) + 60 * 60_000));
+  const res = await query<{ packet_id: number; gateways: number; direct: number }>(
+    `SELECT packet_id, COUNT(DISTINCT gateway_id) gateways,
+            COUNT(DISTINCT CASE WHEN reception_class='rf_direct' THEN gateway_id END) direct
+     FROM receptions
+     WHERE packet_id IN (${ids.map(() => "?").join(",")}) AND rx_time >= ? AND rx_time < ?
+       AND reception_class IN ('rf_direct','rf_direct_low_conf','rf_relayed','unknown')
+     GROUP BY packet_id`,
+    [...ids, from, to],
+  );
+  for (const r of res) out.set(Number(r.packet_id), { gateways: Number(r.gateways), direct: Number(r.direct) });
+  return out;
+}
+
 // to_node_id is NULL for channel broadcasts; set = a directed message (DM) we overheard.
-export async function listTextMessages(limit = 200, channelId?: string, q?: string): Promise<{ id: number; observed_at: string; from_node_id: number; to_node_id: number | null; from_name: string | null; channel_id: string | null; body: string; source_broker_id: string | null; source_topic: string | null; reply_to_packet_id: number | null; is_reaction: number }[]> {
+export async function listTextMessages(limit = 200, channelId?: string, q?: string): Promise<{ id: number; observed_at: string; from_node_id: number; to_node_id: number | null; from_name: string | null; channel_id: string | null; body: string; source_broker_id: string | null; source_topic: string | null; reply_to_packet_id: number | null; is_reaction: number; source_packet_id: number | null; reach: MessageReach | null }[]> {
   const params: unknown[] = [];
   const clauses: string[] = [];
   if (channelId) { clauses.push("t.channel_id = ?"); params.push(channelId); }
   const term = q?.trim();
   if (term) { clauses.push("(t.body LIKE ? OR n.long_name LIKE ?)"); params.push(`%${term}%`, `%${term}%`); }
   const where = clauses.length ? "WHERE " + clauses.join(" AND ") : "";
-  return query(
+  const rows = await query<{ id: number; observed_at: string; from_node_id: number; to_node_id: number | null; from_name: string | null; channel_id: string | null; body: string; source_broker_id: string | null; source_topic: string | null; reply_to_packet_id: number | null; is_reaction: number; source_packet_id: number | null }>(
     `SELECT t.id, t.observed_at, t.from_node_id, t.to_node_id, n.long_name AS from_name, t.channel_id, t.body, t.source_broker_id, t.source_topic,
-            t.reply_to_packet_id, t.is_reaction
+            t.reply_to_packet_id, t.is_reaction, t.source_packet_id
      FROM text_message t LEFT JOIN nodes n ON n.node_id = t.from_node_id
      ${where}
      ORDER BY t.observed_at DESC LIMIT ${clampLimit(limit, 1000)}`,
     params,
   );
+  // Reach is decoration: a failure here must not take the message list down with it.
+  const reach = await messageReach(rows).catch(() => new Map<number, MessageReach>());
+  return rows.map((r) => ({ ...r, reach: r.source_packet_id != null ? reach.get(Number(r.source_packet_id)) ?? null : null }));
 }
 
 export async function getNodeNeighbors(nodeId: number): Promise<{ direction: "reports" | "reported_by"; other: number; name: string | null; snr: number | null; updated_at: string }[]> {
@@ -2373,6 +2407,52 @@ export async function getLinkComparison(): Promise<LinkComparison[]> {
     });
   }
   return out;
+}
+
+/** One gateway that heard a packet, positioned for the packet reception map. */
+export interface PacketReachGateway { lat: number | null; lon: number | null; name: string | null; distance_km: number | null; avg_snr: number | null; count: number; direct: boolean }
+
+/**
+ * Where a single packet was heard: the sender's position plus every RF gateway that uplinked it,
+ * split into zero-hop (direct) and relayed. MQTT self/injected copies say nothing about where the
+ * packet travelled on air, so they are excluded (Rule 4). Positions follow getNodeReach: the
+ * gateway's owner node when set, null-island and implausible (>350 km zero-hop) fixes dropped.
+ */
+export async function getPacketReach(packetId: number): Promise<{ sender: { lat: number | null; lon: number | null }; gateways: PacketReachGateway[] } | null> {
+  const [pkt] = await query<{ from_node_id: number; first_seen_at: string; lat: number | null; lon: number | null }>(
+    `SELECT p.from_node_id, p.first_seen_at, np.latitude AS lat, np.longitude AS lon
+     FROM packets p LEFT JOIN node_positions np ON np.node_id = p.from_node_id
+     WHERE p.id = ? LIMIT 1`,
+    [packetId],
+  );
+  if (!pkt) return null;
+  const rows = await query<{ gateway_id: number; snr: number | null; direct: number; name: string | null; lat: number | null; lon: number | null }>(
+    `SELECT r.gateway_id, MAX(r.rx_snr) AS snr, MAX(r.reception_class = 'rf_direct') AS direct,
+            gn.long_name AS name, gp.latitude AS lat, gp.longitude AS lon
+     FROM receptions r
+     LEFT JOIN gateways g ON g.gateway_id = r.gateway_id
+     LEFT JOIN nodes gn ON gn.node_id = COALESCE(g.owner_node_id, r.gateway_id)
+     LEFT JOIN node_positions gp ON gp.node_id = COALESCE(g.owner_node_id, r.gateway_id)
+     WHERE r.packet_id = ? AND r.packet_first_seen_at = ?
+       AND r.rx_time >= ? AND r.rx_time < (? + INTERVAL 1 DAY)
+       AND r.reception_class IN ('rf_direct','rf_direct_low_conf','rf_relayed','unknown')
+     GROUP BY r.gateway_id, gn.long_name, gp.latitude, gp.longitude
+     LIMIT 300`,
+    [packetId, pkt.first_seen_at, pkt.first_seen_at, pkt.first_seen_at],
+  );
+  const sLat = pkt.lat != null ? Number(pkt.lat) : null, sLon = pkt.lon != null ? Number(pkt.lon) : null;
+  const sender = sLat === 0 && sLon === 0 ? { lat: null, lon: null } : { lat: sLat, lon: sLon };
+  const gateways = rows.map((r) => {
+    let lat = r.lat != null ? Number(r.lat) : null, lon = r.lon != null ? Number(r.lon) : null;
+    if (lat === 0 && lon === 0) { lat = null; lon = null; }
+    let distance_km: number | null = null;
+    if (lat != null && lon != null && sender.lat != null && sender.lon != null) {
+      distance_km = haversineKm({ lat: sender.lat, lon: sender.lon }, { lat, lon });
+      if (Number(r.direct) && distance_km > 350) { lat = null; lon = null; distance_km = null; }
+    }
+    return { lat, lon, name: r.name ?? formatNodeId(r.gateway_id), distance_km, avg_snr: r.snr != null ? Number(r.snr) : null, count: 1, direct: Number(r.direct) === 1 };
+  });
+  return { sender, gateways };
 }
 
 export async function getNodeReach(nodeId: number, days = 7): Promise<NodeReach | null> {

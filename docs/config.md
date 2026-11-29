@@ -148,7 +148,7 @@ unlike the webhook channel which overrides the name per message.
 | `retention.live_events_minutes` | `10` | SSE tail-table trim window. |
 | `retention.reception_rollup_hour_days` | `365` | High-cardinality hourly rollup retention (daily kept indefinitely). |
 | `retention.rollups_indefinite` | `true` | Keep node/day rollups forever; set false to prune them at `rollup_days`. When false, the daily rollup also stops re-aggregating days older than `rollup_days`, which previously re-inserted exactly the rows retention had just deleted. |
-| `retention.event_history_days` | `365` | Age-prune the unbounded event tables (text_message, node/position/identity/link events, records_history); 0 = keep forever. |
+| `retention.event_history_days` | `365` | Age-prune the unbounded event tables (text_message, message_reach + message_reach_gateway, node/position/identity/link events, records_history); 0 = keep forever. |
 | `retention.rollup_days` | `730` | Age cutoff for node_rollup_hour / reception_rollup_day when `rollups_indefinite` is false. |
 | `retention.coverage_sample_days` | `1095` | Age cutoff for `coverage_sample` (the /wardrive RF heat map). Kept long so the map accumulates; 0 = keep forever. |
 
@@ -178,8 +178,14 @@ this a reception whose `rx_time` falls in a closed hour (a gateway with a slow c
 store-and-forward replay, which upstream re-sends carrying the original packet's `rx_time`) is stored
 but appears in no rollup, permanently. The folds are idempotent bucket upserts, so re-folding
 recomputes rather than double-counts.
+`analytics.resilience.enabled` (default `true`) and `analytics.resilience.window_days` (default `7`,
+1..30): the worker's slow loop builds the zero-hop RF link graph from links seen in that window
+(direct receptions in `gateway_node_link`, NeighborInfo in `node_neighbor`) and snapshots critical
+relays, cut nodes, the failure simulation and Louvain sub-mesh clusters into `mesh_resilience` (last 96 kept) for
+`/graph/resilience`.
 
-`spam_score.window_hours`, `health_score.weights`, `records.enabled`, and `rollups.refold_hours`
+`spam_score.window_hours`, `health_score.weights`, `records.enabled`, `rollups.refold_hours`, and
+`resilience.enabled` / `resilience.window_days`
 are editable in
 `/admin/settings` -> Analytics tuning (`POST /api/v1/admin/analytics`); they hot-reload on the
 worker's next tick.

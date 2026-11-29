@@ -1,5 +1,7 @@
 import Link from "next/link";
-import { getPacketDetail } from "../../../db/queries.ts";
+import { getPacketDetail, getPacketReach } from "../../../db/queries.ts";
+import { mapTiles } from "../../../lib/maptiles.ts";
+import { ReachMap } from "../../../components/ReachMap.tsx";
 import { fmtLocal, fmtNode, fmtRssi, fmtSnr } from "../../../lib/format.ts";
 import { portName } from "../../../meshtastic/portnum.ts";
 import { formatNodeId } from "../../../meshtastic/types.ts";
@@ -86,9 +88,14 @@ function Preview({ preview }: { preview: Awaited<ReturnType<typeof getPacketDeta
 export default async function PacketDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const __denied = await moduleDenied("packets"); if (__denied) return __denied;
   const { id } = await params;
-  let detail;
+  let detail, reach, tile;
   try {
-    detail = await getPacketDetail(Number(id));
+    [detail, reach, tile] = await Promise.all([
+      getPacketDetail(Number(id)),
+      // The reception map is decoration: never fail the packet page over it.
+      getPacketReach(Number(id)).catch(() => null),
+      mapTiles(),
+    ]);
   } catch (e) {
     return <DbError error={e} />;
   }
@@ -145,6 +152,23 @@ export default async function PacketDetailPage({ params }: { params: Promise<{ i
         </h2>
         <Preview preview={detail.preview} />
       </div>
+
+      {reach && reach.sender.lat != null && reach.gateways.some((g) => g.lat != null) && (
+        <div className="card">
+          <h2 className="eyebrow mb-1"><span className="eyebrow-bar" />Where it was heard</h2>
+          <p className="mb-3 text-[12px] text-ink-faint">
+            {reach.gateways.length} RF gateway{reach.gateways.length === 1 ? "" : "s"} heard this packet,{" "}
+            {reach.gateways.filter((g) => g.direct).length} direct. Lines run from the sender to each positioned gateway,
+            colored by SNR; turn on relayed to see gateways that heard it through a relay. MQTT-only copies are not shown.
+          </p>
+          <ReachMap
+            node={{ lat: reach.sender.lat, lon: reach.sender.lon, name: fmtNode(p.from_node_id, p.from_long_name, p.from_short_name) }}
+            receivers={reach.gateways.filter((g) => g.direct)}
+            relayers={reach.gateways.filter((g) => !g.direct)}
+            tile={tile!}
+          />
+        </div>
+      )}
 
       <div className="card overflow-x-auto">
         <h2 className="eyebrow mb-3">

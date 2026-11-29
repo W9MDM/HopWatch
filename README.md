@@ -79,6 +79,9 @@ Node processes; the only channel between them is the database.
   and an **Online** viewers chip (how many browser tabs currently have the site open) in the
   header.
 - **Packet browser** with filters (node, port, decode status, broker, channel) and CSV export.
+  Each packet's detail page has a **Where it was heard** map: the sender, a line to every positioned
+  RF gateway that uplinked it (colored by SNR), and an optional relayed layer. MQTT-only copies are
+  left off, since they say nothing about the RF path.
 - **Nodes** explorer with an activity header (total, active in 1h / 12h / 24h / 7d / 30d,
   with-position, gateway counts; scoped to the selected broker/channel), a full filter row (search, broker, channel, role, kind, hardware, seen-within,
   has-GPS, has-PKI-key, spoof-flagged, sort) and paged results (50/100/250/500 per page). The table
@@ -204,6 +207,12 @@ Node processes; the only channel between them is the database.
   / directed-only), and **click-to-sort** columns, plus a MeshMonitor-style **Chat**
   page (`/messages/chat`): a live per-channel conversation where HopWatch's own sends appear as
   outgoing bubbles with ack status (sent to mesh, heard back, delivered/failed).
+  Every received message (here and in the dashboard's Live messages feed) carries a **reach
+  badge**: how many RF gateways heard it and how many of those heard it direct, linking to its packet.
+  **Message reach** (`/messages/reach`, Messages module) rolls that up: for each channel broadcast,
+  once its receptions settle (about an hour), the worker records how many RF gateways heard it. The page
+  shows median reach, the share heard by 2+ gateways and by none, a reach distribution, median reach by
+  day, a per-sender table, and the share of messages each gateway heard (24h / 7d / 30d).
 - **Maps** (dark/light basemap toggle, node-name toggle, a short-names toggle that labels nodes
   by their 4-char short name, an always-visible key, broker/channel filters, an RF-heard-only
   layer toggle that hides nodes present only via their own MQTT uplink, and estimated-node
@@ -238,6 +247,14 @@ Node processes; the only channel between them is the database.
     controls (**max hops** slider, **min links** slider to drop the single-link leaf ring around a big
     gateway, and a **hide MQTT-only** toggle) thin a hairball down to its backbone and are part of the
     permalink too.
+  - **Mesh resilience** (`/graph/resilience`, Graph module): which nodes hold the RF mesh together,
+    computed every 30 min over the zero-hop RF link graph (direct receptions + NeighborInfo; relayed
+    and MQTT paths excluded). Shows the main-mesh share, separate pieces, **cut nodes** (single points of
+    failure) and how many nodes each would strand, a ranked **critical relays** table (stranded count,
+    share of shortest paths), a **failure simulation** (largest connected share as the busiest relays
+    fail vs random failures), and a cut-node trend. **Sub-meshes** (Louvain community detection on the
+    same graph) color each cluster on a map (GPS positions only), list each cluster's size and links out,
+    and show where clusters touch and through which nodes, so a crossing held by one or two links stands out.
 - **Analytics:** one page with three tabs. **Traffic** (network totals, packets per hour/day,
   packet types, traffic-by-type, top talkers, busiest RF links and rooms/channels, RF noise-floor
   trend, SNR distribution). **Signal & RF** (gateway compare, longest direct links, hop
