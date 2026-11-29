@@ -37,7 +37,7 @@ const GROUPS: Group[] = [
   ] },
   { label: "System", items: [
     { href: "/health", label: "Health" }, { href: "/ambience", label: "Ambience" }, { href: "/kiosk", label: "Kiosk" },
-    { href: "/admin/settings", label: "Settings" }, { href: "/admin/roles", label: "Roles" }, { href: "/admin/bridge", label: "MQTT bridge" },
+    { href: "/admin/settings", label: "Settings" }, { href: "/admin/roles", label: "Roles" }, { href: "/admin/bridge", label: "MQTT bridge" }, { href: "/admin/github", label: "GitHub stats" },
     { href: "/api/v1/openapi.json", label: "API", external: true }, { href: "/feeds/events.ics", label: "Calendar", external: true },
   ] },
 ];

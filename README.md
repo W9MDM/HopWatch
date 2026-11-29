@@ -387,6 +387,10 @@ off-by-default flags include feeding estimates into the coverage heatmap.
   them. The hub lists received instances at `/admin/instances` (admin only, with hide/delete
   moderation) and shows a "Known instances" count tile on the dashboard. Configured in
   `/admin/settings` -> Registry; `scripts/linux-install.sh` offers to turn announce on at install.
+- **GitHub stats** (`/admin/github`, admin only, off by default): GitHub keeps only 14 days of repo
+  traffic, so with `analytics.github_traffic` enabled and a token saved, the worker keeps the daily
+  clones and views, release download counts, referrers and stars, and this page charts them.
+  Configured in `/admin/settings` -> Analytics.
 
 ### API and metrics
 JSON API under `/api/v1`. Read endpoints (module-gated by RBAC) include `packets` (+ CSV,
@@ -432,6 +436,7 @@ restart all services; the request is a DB row the updater claims on its next ~1 
 `service/update-check` (compares the running version to the latest GitHub release of
 `server.updates.github_repo` and reports whether a newer one exists; read-only, never installs -
 Service controls shows an "Update available" prompt from it),
+`github-traffic` (GitHub repo-stats settings, write-only token, and a read-only token test),
 `remote-admin` (remote-admin scanner settings + persistent administrable-node record + manual
 probe/forget), `weather-alerts` (NWS alert-broadcast settings + recent-sent log + test),
 `node/reconnect` (force the RF receive stream to reconnect now),

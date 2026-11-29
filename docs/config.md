@@ -190,6 +190,16 @@ are editable in
 `/admin/settings` -> Analytics tuning (`POST /api/v1/admin/analytics`); they hot-reload on the
 worker's next tick.
 
+`analytics.github_traffic.enabled` (default `false`), `analytics.github_traffic.repo` (default `""`,
+meaning `server.updates.github_repo`) and `analytics.github_traffic.token` (default `""`): GitHub
+keeps only 14 days of repo traffic, so when enabled with a token the worker's slow loop (at most every
+3 hours) snapshots daily clones and views, release-asset download counts, referrers and stars into
+`github_traffic_daily`, `github_release_asset_daily`, `github_referrer_daily` and `github_repo_daily`,
+shown at `/admin/github`. The token needs push access to the repo (traffic is not public); it is
+encrypted at rest (`SECRET_PATHS`) and never returned, only `has_token`. Edited in `/admin/settings`
+-> Analytics -> GitHub repo stats (`GET`/`POST /api/v1/admin/github-traffic`; `{"action":"test"}`
+checks the stored token without writing).
+
 ## alerts
 
 | Key | Default | Description |

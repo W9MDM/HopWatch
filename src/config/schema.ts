@@ -421,6 +421,17 @@ const analytics = z
         window_days: z.number().int().min(1).max(30).default(7),
       })
       .default({}),
+    // GitHub repo stats (/admin/github): the worker snapshots the repo's traffic (clones, views,
+    // referrers), release-asset download counts and stars into github_* tables, because GitHub only
+    // keeps 14 days of traffic. repo blank = server.updates.github_repo. token is a GitHub PAT with
+    // push access to the repo (traffic needs it), encrypted at rest (SECRET_PATHS, Rule 6), never returned.
+    github_traffic: z
+      .object({
+        enabled: z.boolean().default(false),
+        repo: z.string().default(""),
+        token: z.string().default(""),
+      })
+      .default({}),
   })
   .default({});
 

@@ -24,6 +24,7 @@ const SECRET_PATHS = [
   "server.auth.discord.client_secret",
   "server.ui.analytics.api_secret",
   "discord_bot.bot_token",
+  "analytics.github_traffic.token",
 ];
 
 type Doc = Record<string, unknown>;

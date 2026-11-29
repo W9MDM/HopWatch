@@ -32,6 +32,7 @@ import { runNodeDbMaint } from "./nodedbmaint.ts";
 import { runRegistryAnnounce } from "./registry.ts";
 import { computeMessageReach } from "./msgreach.ts";
 import { computeResilience } from "./resilience.ts";
+import { snapshotGithubTraffic } from "./ghtraffic.ts";
 
 // A setInterval whose async body never overlaps itself: if the previous run is still in flight when
 // the timer fires, that tick is skipped. Without this, a slow tick (e.g. a multi-second node TX
@@ -181,6 +182,10 @@ async function main(): Promise<void> {
         const t0 = Date.now();
         if (await computeResilience(c)) console.log(`[worker] mesh resilience snapshot in ${Date.now() - t0} ms`);
       });
+      await safe("github-traffic", async () => {
+        const n = await snapshotGithubTraffic(c);
+        if (n != null) console.log(`[worker] GitHub repo stats snapshot (${n} traffic day(s))`);
+      });
       await safe("position-estimation", async () => {
         const written = await estimatePositions(c);
         if (written) console.log(`[worker] estimated ${written} node position(s)`);
@@ -228,6 +233,7 @@ async function main(): Promise<void> {
     await safe("baselines", () => updateBaselines(c));
     await safe("health-score", () => computeHealthScore(c));
     await safe("resilience", () => computeResilience(c));
+    await safe("github-traffic", () => snapshotGithubTraffic(c));
   });
   // One-off terrain compute for the candidate MeshCore backbone links, off the request path and
   // idempotent, so a fresh deploy fills meshcore_link without waiting for the 30 min slow loop.

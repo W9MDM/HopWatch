@@ -23,6 +23,7 @@ import { MeshCoreManager } from "../../../components/MeshCoreManager.tsx";
 import type { PopupConfig } from "../../../lib/popupmd.ts";
 import { ConfigBackupManager } from "../../../components/ConfigBackupManager.tsx";
 import { AnalyticsManager, type AnalyticsSettings } from "../../../components/AnalyticsManager.tsx";
+import { GithubTrafficManager, type GithubTrafficInit } from "../../../components/GithubTrafficManager.tsx";
 import { Tabs } from "../../../components/Tabs.tsx";
 import { AuthManager, type AuthInitial } from "../../../components/AuthManager.tsx";
 import { getDiscordLink } from "../../../auth/users.ts";
@@ -60,6 +61,7 @@ export default async function AdminSettingsPage() {
   let registry: RegistrySettings;
   let popup: PopupConfig = { enabled: false, id: "", title: "", until: "", body: "" };
   let discordBot = { enabled: false, application_id: "", public_key: "", guild_id: "", has_token: false };
+  let githubTraffic: GithubTrafficInit = { enabled: false, repo: "", default_repo: "W9MDM/HopWatch", has_token: false };
   let remoteAdminRows: Awaited<ReturnType<typeof listRemoteAdmin>> = [];
   let wxSent: Awaited<ReturnType<typeof listAlertsSent>> = [];
   let wxSettings: WeatherAlertsSettings;
@@ -173,6 +175,10 @@ export default async function AdminSettingsPage() {
       },
       hub: { enabled: eff.registry.hub.enabled, stale_days: eff.registry.hub.stale_days },
     };
+    githubTraffic = {
+      enabled: eff.analytics.github_traffic.enabled, repo: eff.analytics.github_traffic.repo,
+      default_repo: eff.server.updates.github_repo, has_token: !!eff.analytics.github_traffic.token,
+    };
     discordBot = {
       enabled: eff.discord_bot.enabled, application_id: eff.discord_bot.application_id,
       public_key: eff.discord_bot.public_key, guild_id: eff.discord_bot.guild_id, has_token: !!eff.discord_bot.bot_token,
@@ -248,7 +254,7 @@ export default async function AdminSettingsPage() {
           { id: "ingest", label: "Ingest (brokers)", panel: <div className="space-y-4"><SettingsManager initialBrokers={brokers} initialKeys={keys} /><MuteNodesManager /></div> },
           { id: "notifications", label: "Notifications", panel: <div className="space-y-4"><NotificationsManager initial={notif} /><ForwardingManager initial={forwardRules} channels={forwardChannels} /><DiscordBotManager initial={discordBot} /></div> },
           { id: "rf", label: "RF & position", panel: <div className="space-y-4"><RfManager initial={rf} coverage={coverageModel} /><PositionEstimationManager initial={posEst} /></div> },
-          { id: "analytics", label: "Analytics", panel: <AnalyticsManager initial={analytics} /> },
+          { id: "analytics", label: "Analytics", panel: <div className="space-y-4"><AnalyticsManager initial={analytics} /><GithubTrafficManager initial={githubTraffic} /></div> },
           { id: "tx", label: "Transmit", panel: <TxManager initial={tx} initialNode={txNode} initialOutbox={txOutbox} brokers={brokers.map((r) => ({ id: r.id, host: r.host }))} zone={zone} /> },
           { id: "autoresponder", label: "Auto-responder", panel: <AutoResponderManager initial={tx.auto_responder} /> },
           { id: "automations", label: "Automations", panel: <AutomationsManager initial={automations} /> },
