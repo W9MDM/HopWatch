@@ -516,7 +516,7 @@ on its slow loop; the install script can turn announce on with an interactive pr
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `registry.announce.enabled` | `false` | When true, this instance periodically reports itself to `registry.announce.hub_url`. |
-| `registry.announce.hub_url` | `https://hopwatch.example.com` | Hub to report to. Point it at any instance running as a hub. No trailing slash needed. |
+| `registry.announce.hub_url` | `https://hopwatch.nwimesh.net` | Hub to report to. Point it at any instance running as a hub. No trailing slash needed. |
 | `registry.announce.name` | `""` | Display name to report. Empty falls back to `server.ui.brand_name`. |
 | `registry.announce.public_url` | `""` | Public URL to report. Empty falls back to `server.public_url`. |
 | `registry.announce.interval_minutes` | `360` | Heartbeat cadence (minutes). The worker self-throttles to this even though the slow loop runs more often. |

@@ -899,7 +899,7 @@ export const configSchema = z.object({
           enabled: z.boolean().default(false),
           // Hub to report to. Defaults to the public HopWatch hub; point it at any instance running
           // as a hub, or disable it. No trailing slash needed.
-          hub_url: z.string().default("https://hopwatch.example.com"),
+          hub_url: z.string().default("https://hopwatch.nwimesh.net"),
           // Display name + public URL to report. Empty falls back to server.ui.brand_name and
           // server.public_url respectively.
           name: z.string().default(""),

@@ -60,7 +60,7 @@ export function RegistryManager({ initial }: { initial: RegistrySettings }) {
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="space-y-1">
             <span className="block stat-label">Hub URL</span>
-            <input className={inputCls} value={s.announce.hub_url} onChange={(e) => setA("hub_url", e.target.value)} placeholder="https://hopwatch.example.com" />
+            <input className={inputCls} value={s.announce.hub_url} onChange={(e) => setA("hub_url", e.target.value)} placeholder="https://hopwatch.nwimesh.net" />
             <span className="block text-[11px] text-ink-faint">where to report (no trailing slash needed)</span>
           </label>
           <label className="space-y-1">
