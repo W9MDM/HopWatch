@@ -159,7 +159,10 @@ Node processes; the only channel between them is the database.
   fields the pinned protobuf schema is too old to name. A section the node did not report is
   refused rather than written from defaults. Channel uplink/downlink toggles therefore send only the
   toggle and the channel's name, key, role and position precision never leave the device (nor reach
-  the browser), and the write no longer opens a second connection to read them back. It can also
+  the browser), and the write no longer opens a second connection to read them back. An Owner rename
+  is built the same way, from the node's own User record in that dump, so its licensed (ham) and
+  unmessageable flags are kept: `set_owner` copies both unconditionally, so a names-only User cleared
+  them (and clearing licensed also flips the LoRa duty-cycle override). It can also
   **add or replace a whole channel** (name + key + role) at a chosen slot, the way the app and CLI
   provision one, so the station node can decode, transmit and ack on a new channel (e.g. a Testing
   channel): the key mode is the public basic key, a custom base64 key, or plaintext. Writes apply to

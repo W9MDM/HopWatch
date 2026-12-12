@@ -50,7 +50,7 @@ test("ADVERT signature fails if any signed byte is tampered", () => {
   assert.equal(verify(null, signed, pub, sig), false);
 });
 
-test("wrapFloodAdvertPacket prepends 0x11 header + 0x80 hop budget", () => {
+test("wrapFloodAdvertPacket prepends 0x11 header + path_len 0x80 (3-byte hashes, 0 hops)", () => {
   const id = generateIdentity();
   const payload = buildAdvertPayload(id, { name: "x", timestampSec: 1_800_000_000 });
   const packet = wrapFloodAdvertPacket(payload);
@@ -58,7 +58,7 @@ test("wrapFloodAdvertPacket prepends 0x11 header + 0x80 hop budget", () => {
   const expectedHeader = ROUTE_TYPE_FLOOD | (PAYLOAD_TYPE_ADVERT << 2);
   assert.equal(packet[0], expectedHeader);
   assert.equal(packet[0], 0x11);
-  // Real adverts on the wire (CoreScope DB samples) carry 0x80 as byte 1, not path_len=0.
+  // path_len 0x80: hash-size code 2 (3-byte hashes), hop count 0, so no path bytes follow.
   assert.equal(packet[1], 0x80);
   // then payload
   assert.deepEqual(packet.subarray(2), payload);

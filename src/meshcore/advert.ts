@@ -118,16 +118,15 @@ export function buildAdvertPayload(id: MeshCoreKeyPair, fields: AdvertFields): B
 
 /**
  * Wrap a payload into a FLOOD ADVERT wire packet. Byte 0 is the header (route=FLOOD,
- * type=ADVERT, version=0, i.e. 0x11). Byte 1 is 0x80: in the FLOOD route (unlike
- * TRANSPORT_FLOOD which carries 4 transport-code bytes here), byte 1 is a one-byte hop
- * budget that observers consistently see as 0x80 in real MeshCore adverts (see CoreScope's
- * `transmissions.raw_hex` samples). The spec pages conflate this field with path_length;
- * the on-wire reality is the budget. Empty path follows (no bytes).
+ * type=ADVERT, version=0, i.e. 0x11). Byte 1 is path_len = 0x80: bits 6-7 = 2 means 3-byte
+ * path hashes, bits 0-5 = 0 hops, so no path bytes follow (what current firmware sends for a
+ * fresh advert; relays append their hash and bump the hop count). See stripPacketWrapper in
+ * parse.ts for the full layout.
  */
 export function wrapFloodAdvertPacket(payload: Buffer): Buffer {
   const header = (0 << 6) | (PAYLOAD_TYPE_ADVERT << 2) | ROUTE_TYPE_FLOOD; // 0x11
-  const hopBudget = 0x80;
-  const bytes = Buffer.concat([Buffer.from([header, hopBudget]), payload]);
+  const pathLen = (2 << 6) | 0; // 3-byte hashes, 0 hops = 0x80
+  const bytes = Buffer.concat([Buffer.from([header, pathLen]), payload]);
   if (bytes.length > 255) throw new Error(`advert packet exceeds 255 bytes: ${bytes.length}`);
   return bytes;
 }

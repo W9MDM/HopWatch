@@ -15,9 +15,12 @@ const SCHEMA_VERSION = 1;
 // configured key of its own uses the well-known default key by firmware convention, so it counts
 // as a public channel. A channel with an explicitly configured key is judged by that key instead
 // (see isPublicChannel), so a private channel that happens to be named like a preset is excluded.
+// Firmware display names (channelname.ts); "LongModerate" and "VeryLongSlow" are kept for older
+// firmware and hand-named channels.
 const PRESET_PUBLIC_NAMES = new Set([
-  "LongFast", "LongSlow", "LongModerate", "LongTurbo",
-  "MediumFast", "MediumSlow", "ShortFast", "ShortSlow", "ShortTurbo", "VeryLongSlow",
+  "LongFast", "LongSlow", "LongMod", "LongModerate", "LongTurbo",
+  "MediumFast", "MediumSlow", "MediumTurbo", "ShortFast", "ShortSlow", "ShortTurbo", "VeryLongSlow",
+  "LiteFast", "LiteSlow", "NarrowFast", "NarrowSlow", "TinyFast", "TinySlow",
 ]);
 
 // The 16-byte expansion of the Meshtastic default/basic key (base64 "1PG7OiApB1nwvP+rz05pAQ==").

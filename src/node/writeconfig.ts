@@ -52,6 +52,11 @@ export interface RawSections {
   config: Map<string, unknown>;
   moduleConfig: Map<string, unknown>;
   channels: Map<number, unknown>;
+  /** The node's own User, from its NodeInfo in the same dump. set_owner is not wholesale, but it
+   * copies is_licensed and is_unmessagable unconditionally (AdminModule::handleSetOwner), so a
+   * rename built from just the two names cleared both on the radio, and clearing is_licensed also
+   * flips the LoRa duty-cycle override. A rename is therefore a read-modify-write on this too. */
+  owner?: unknown;
 }
 
 let pbMod: any = null;
@@ -223,6 +228,7 @@ function missingRaws(ops: NodeWriteOp[], raws: RawSections): string[] {
     if (op.kind === "config" && !raws.config.has(op.section)) out.push(`${op.section} config`);
     else if (op.kind === "moduleConfig" && !raws.moduleConfig.has(op.section)) out.push(`${op.section} module config`);
     else if (op.kind === "channel" && !raws.channels.has(op.index)) out.push(`channel ${op.index}`);
+    else if (op.kind === "owner" && raws.owner == null) out.push("owner (user) record");
   }
   return out;
 }
@@ -277,7 +283,11 @@ export function buildWriteVariants(m: any, ops: NodeWriteOp[], raws: RawSections
 function buildVariant(m: any, op: NodeWriteOp, raws: RawSections): any {
   switch (op.kind) {
     case "owner": {
-      const user = create(m.Mesh.UserSchema, { longName: op.longName, shortName: op.shortName });
+      // Cloned from the node's own User so is_licensed and is_unmessagable (and anything a later
+      // firmware adds to set_owner) keep their current values; only the names change.
+      const user = baseSection(m, raws.owner, m.Mesh.UserSchema, "owner (user) record");
+      user.longName = op.longName;
+      user.shortName = op.shortName;
       return { case: "setOwner", value: user };
     }
     case "config": {
@@ -442,6 +452,8 @@ async function applyNodeConfigUnleased(host: string, port: number, ops: NodeWrit
         if (msg.kind === "config" && msg.raw !== undefined) raws.config.set(msg.section, msg.raw);
         else if (msg.kind === "moduleConfig" && msg.raw !== undefined) raws.moduleConfig.set(msg.section, msg.raw);
         else if (msg.kind === "channel" && msg.raw !== undefined) raws.channels.set(msg.index, msg.raw);
+        // my_info precedes every node_info in the dump, so myNodeNum is already known here.
+        else if (msg.kind === "nodeInfo" && msg.user !== undefined && myNodeNum && msg.num === myNodeNum) raws.owner = msg.user;
         if (msg.kind === "myInfo") {
           myNodeNum = msg.myNodeNum;
           // Fallback for firmware that never echoes config_complete_id: proceed once we have our

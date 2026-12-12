@@ -10,16 +10,24 @@
 // keyed on the name misses.
 //
 // Strings are byte-exact copies of DisplayFormatters::getModemPresetDisplayName (long form).
+// Includes the 2.8 presets (MEDIUM_TURBO, LITE_*, NARROW_*, TINY_*).
 const PRESET_NAMES: Record<string, string> = {
   SHORT_TURBO: "ShortTurbo",
   SHORT_SLOW: "ShortSlow",
   SHORT_FAST: "ShortFast",
   MEDIUM_SLOW: "MediumSlow",
   MEDIUM_FAST: "MediumFast",
+  MEDIUM_TURBO: "MediumTurbo",
   LONG_SLOW: "LongSlow",
   LONG_FAST: "LongFast",
   LONG_TURBO: "LongTurbo",
   LONG_MODERATE: "LongMod",
+  LITE_FAST: "LiteFast",
+  LITE_SLOW: "LiteSlow",
+  NARROW_FAST: "NarrowFast",
+  NARROW_SLOW: "NarrowSlow",
+  TINY_FAST: "TinyFast",
+  TINY_SLOW: "TinySlow",
 };
 
 /**

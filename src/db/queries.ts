@@ -1,5 +1,6 @@
 // Read-side queries for the web/API. Dashboard counters come from rollups, never
 // full-table scans (spec §3). All reads go through the shared pool.
+import { demodFloorDb } from "../lib/demodfloor.ts";
 import { query, clampLimit } from "./client.ts";
 import { toMysqlUtc, localDayStartUtc } from "../lib/time.ts";
 import { haversineKm } from "../lib/geo.ts";
@@ -2327,27 +2328,9 @@ export interface NodeReach {
   links: ReachLink[];
 }
 
-// Approximate demodulation SNR floor (dB) per Meshtastic modem preset: a link's headroom above this
-// is what actually predicts whether it holds. Derived from the preset's spreading factor (~2.5 dB per
-// SF step). Unknown/unset presets fall back to LONG_FAST, the region default.
-const DEMOD_FLOOR_DB: Record<string, number> = {
-  SHORT_TURBO: -7, SHORT_FAST: -7.5, SHORT_SLOW: -10,
-  MEDIUM_FAST: -12.5, MEDIUM_SLOW: -15,
-  // LongTurbo is SF11 like LongFast but at BW500 (double the noise bandwidth), so ~2.5 dB less
-  // sensitive. It is the US firmware default as of v2.8, so it needs its own floor here.
-  LONG_TURBO: -15,
-  LONG_FAST: -17.5, LONG_MODERATE: -20, LONG_SLOW: -20, VERY_LONG_SLOW: -22.5,
-  // TinyFast/TinySlow (v2.8) use an ultra-narrow 15.6 kHz bandwidth for maximum range at tiny
-  // throughput; these floors are approximate (from the bandwidth, exact SF unconfirmed).
-  TINY_FAST: -25, TINY_SLOW: -28,
-};
-
-// Demod SNR floor (dB) for a modem preset, unknown/unset falling back to LONG_FAST (the region
-// default). A link's mean SNR above this floor is its headroom: what actually predicts whether the
-// link holds, and the measured half of the terrain-vs-measured comparison below.
-export function demodFloorDb(preset: string | null): number {
-  return DEMOD_FLOOR_DB[(preset ?? "").toUpperCase()] ?? -17.5;
-}
+// Demod SNR floor per preset now lives in src/lib/demodfloor.ts (derived from each preset's
+// spreading factor); re-exported here for existing callers.
+export { demodFloorDb };
 
 // Terrain-vs-measured comparison for one real direct link: what the terrain profile PREDICTS (first
 // Fresnel-zone clearance in metres, >=0 = clear) set against what the radio actually MEASURED (mean
@@ -2463,7 +2446,7 @@ export async function getNodeReach(nodeId: number, days = 7): Promise<NodeReach 
     [nodeId],
   );
   if (!node) return null;
-  const floor: number = DEMOD_FLOOR_DB[(node.modem_preset ?? "").toUpperCase()] ?? -17.5;
+  const floor: number = demodFloorDb(node.modem_preset ?? null);
 
   // Direct receivers: gateways that heard this node at 0 hops in the window. Averages are over all of
   // that link's receptions (per-direct averages are not stored separately); count is the direct count.
@@ -2744,7 +2727,7 @@ export async function getFleetReach(myIds: number[], days = 7): Promise<FleetRea
     const n = nodeById.get(id);
     const es = edges.filter((e) => e.a === id);
     const directs = es.filter((e) => e.type === "direct");
-    const floor = DEMOD_FLOOR_DB[(mm.get(id)?.modem_preset ?? "").toUpperCase()] ?? -17.5;
+    const floor = demodFloorDb(mm.get(id)?.modem_preset ?? null);
     let maxKm: number | null = null, bestMargin: number | null = null;
     for (const e of directs) {
       const r = nodeById.get(e.b);

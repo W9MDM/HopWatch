@@ -184,9 +184,11 @@ Shared localStorage keys add:
   always signed by HopWatch's own key (no spoofing). The ADVERT follows the
   official MeshCore payload layout at https://docs.meshcore.io/payloads/
   (pubkey 32 + timestamp u32 LE + ed25519 signature 64 + appdata), wrapped as
-  a FLOOD ADVERT packet (header 0x11, byte 1 = 0x80 hop budget, confirmed
-  against CoreScope's stored `transmissions.raw_hex`; the spec pages conflate
-  this field with path_length, the on-wire reality is a budget byte). The MQTT
+  a FLOOD ADVERT packet (header 0x11, byte 1 = path_len 0x80: the top two bits
+  are the path hash size minus 1, so 3-byte hashes, and the low six bits the hop
+  count, 0; MeshCore `Packet::readFrom`). The receive side skips
+  `hop_count * hash_size` path bytes on every route, so adverts that arrive after
+  one or more relays still verify. The MQTT
   envelope is JSON in the Dutch-MeshCore convention (`origin`, `origin_id`,
   `timestamp`, `type`, `direction`, `raw` hex, plus SNR/RSSI/score/path
   placeholders), published to `meshcore/<IATA>/<PUBKEY>/packets`.

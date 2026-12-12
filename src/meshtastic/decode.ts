@@ -799,7 +799,10 @@ export type FromRadioMsg =
   | { kind: "config"; section: string; values: Record<string, unknown>; raw?: unknown }
   | { kind: "moduleConfig"; section: string; values: Record<string, unknown>; raw?: unknown }
   | { kind: "channel"; index: number; role: number; name: string; hasPsk: boolean; psk: string; uplink: boolean; downlink: boolean; positionPrecision: number; raw?: unknown }
-  | { kind: "nodeInfo"; num: number; longName?: string; shortName?: string; hwModel?: string; role?: string; lastHeard: number }
+  // `user` is the node's User message as sent, for the same read-modify-write reason as `raw` above:
+  // set_owner copies is_licensed and is_unmessagable unconditionally (AdminModule::handleSetOwner),
+  // so a rename must carry the node's current values. Never serialize it to a client.
+  | { kind: "nodeInfo"; num: number; longName?: string; shortName?: string; hwModel?: string; role?: string; lastHeard: number; user?: unknown }
   | { kind: "configComplete"; id: number }
   | { kind: "adminResponse"; sessionPasskey: Uint8Array }
   | { kind: "other"; case: string };
@@ -1011,7 +1014,8 @@ export async function decodeFromRadio(bytes: Uint8Array): Promise<FromRadioMsg |
       case "nodeInfo": {
         const n = v.value ?? {}; const u = n.user ?? {};
         return { kind: "nodeInfo", num: Number(n.num ?? 0) >>> 0, longName: u.longName ?? undefined, shortName: u.shortName ?? undefined,
-          hwModel: enumName(m?.Mesh?.HardwareModel, u.hwModel), role: enumName(m?.Config?.Config_DeviceConfig_Role, u.role), lastHeard: Number(n.lastHeard ?? 0) };
+          hwModel: enumName(m?.Mesh?.HardwareModel, u.hwModel), role: enumName(m?.Config?.Config_DeviceConfig_Role, u.role), lastHeard: Number(n.lastHeard ?? 0),
+          ...(n.user ? { user: n.user } : {}) };
       }
       case "configCompleteId":
         return { kind: "configComplete", id: Number(v.value ?? 0) >>> 0 };

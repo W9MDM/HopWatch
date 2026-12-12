@@ -9,9 +9,9 @@ interface CoreScopeSource { id: string; name: string; url: string; enabled: bool
 // an admin's choice sticks across page loads.
 export function CoreScopeViewer({ sources, subsystemOn }: { sources: CoreScopeSource[]; subsystemOn: boolean }) {
   const [sel, setSel] = useState<string>(() => {
-    // Default to id='local' (our own CoreScope at corescope.nwimesh.net) when it is present and
+    // Default to id='local' (our own CoreScope at corescope.example.com) when it is present and
     // reachable; fall back to the first non-loopback source, then any source. This keeps the
-    // picker showing NWIMesh data by default rather than a peer network's.
+    // picker showing HopWatch data by default rather than a peer network's.
     const ours = sources.find((s) => s.id === "local" && !s.loopback);
     const firstReachable = sources.find((s) => !s.loopback);
     return (ours ?? firstReachable ?? sources[0])?.id ?? "";

@@ -294,3 +294,49 @@ test("an unknown section name is refused, not silently written somewhere else", 
     /unknown config section/,
   );
 });
+
+// set_owner is not wholesale, but AdminModule::handleSetOwner copies is_licensed and is_unmessagable
+// unconditionally (`owner.is_licensed = o.is_licensed`), so a rename built from just the two names
+// cleared both flags on the radio. A rename has to carry the node's own User through.
+async function decodeOwnNodeInfo(user: any): Promise<Extract<FromRadioMsg, { kind: "nodeInfo" }>> {
+  const msg = await decodeFromRadio(
+    fromRadio({ payloadVariant: { case: "nodeInfo", value: create(m.Mesh.NodeInfoSchema, { num: 0x1234abcd, user: create(m.Mesh.UserSchema, user) }) } }),
+  );
+  assert.ok(msg && msg.kind === "nodeInfo");
+  return msg as Extract<FromRadioMsg, { kind: "nodeInfo" }>;
+}
+
+test("an owner rename keeps the node's licensed and unmessagable flags", async () => {
+  const info = await decodeOwnNodeInfo({
+    id: "!1234abcd", longName: "Old Name", shortName: "OLD", hwModel: 9, isLicensed: true, isUnmessagable: true,
+  });
+  assert.ok(info.user, "the decoder keeps the node's User for the write path");
+  const raws: RawSections = { config: new Map(), moduleConfig: new Map(), channels: new Map(), owner: info.user };
+  const [variant] = buildWriteVariants(m, [{ kind: "owner", longName: "W9MDM Station", shortName: "W9MD" }], raws) as any[];
+  assert.equal(variant.case, "setOwner");
+  // Check what actually goes on the wire, since is_unmessagable is a proto3 optional field.
+  const sent = fromBinary(m.Mesh.UserSchema, toBinary(m.Mesh.UserSchema, variant.value)) as any;
+  assert.equal(sent.longName, "W9MDM Station");
+  assert.equal(sent.shortName, "W9MD");
+  assert.equal(sent.isLicensed, true, "a names-only User sends is_licensed=false, which the firmware applies");
+  assert.equal(sent.isUnmessagable, true, "an absent is_unmessagable also clears the flag on the node");
+  assert.equal(sent.hwModel, 9, "the rest of the record rides along unchanged");
+});
+
+test("an owner rename on an unlicensed node does not set the flags either", async () => {
+  const info = await decodeOwnNodeInfo({ longName: "Old Name", shortName: "OLD" });
+  const raws: RawSections = { config: new Map(), moduleConfig: new Map(), channels: new Map(), owner: info.user };
+  const [variant] = buildWriteVariants(m, [{ kind: "owner", longName: "New", shortName: "NEW" }], raws) as any[];
+  const sent = fromBinary(m.Mesh.UserSchema, toBinary(m.Mesh.UserSchema, variant.value)) as any;
+  assert.equal(sent.isLicensed, false);
+  assert.equal(sent.isUnmessagable, undefined, "presence is preserved, not invented");
+  assert.equal(sent.longName, "New");
+});
+
+test("an owner rename refuses when the node did not report its own User", () => {
+  const empty: RawSections = { config: new Map(), moduleConfig: new Map(), channels: new Map() };
+  assert.throws(
+    () => buildWriteVariants(m, [{ kind: "owner", longName: "New", shortName: "NEW" }], empty),
+    /did not report its owner \(user\) record/,
+  );
+});

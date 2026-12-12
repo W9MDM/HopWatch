@@ -12,6 +12,9 @@ export interface MeshCorePacketHeader {
   payload_version: number;
 }
 
+/** MeshCore's MAX_PATH_SIZE: the most path bytes a packet may carry. */
+export const MAX_PATH_SIZE = 64;
+
 export interface ParsedAdvert {
   pubkey: string;        // hex
   timestamp_sec: number;
@@ -34,28 +37,32 @@ export function parsePacketHeader(b: number): MeshCorePacketHeader {
   };
 }
 
-/** Strip the packet wrapper and return the inner payload bytes. Observed layouts:
- *   FLOOD (1) / DIRECT (2):  header[1] + hop_budget[1]                        + payload
- *   TRANSPORT_FLOOD (0) / TRANSPORT_DIRECT (3):
- *     header[1] + transport_codes[4] + path_len[1] + path[path_len] + payload
- *
- *   The path_len byte sits AFTER the transport_codes for the TRANSPORT_* routes, per the real
- *   wire data stored in CoreScope's transmissions table (e.g. id=8: `13 00000000 00 e282...`).
+/** Strip the packet wrapper and return the inner payload bytes. Layout for EVERY route type
+ *  (MeshCore Packet::readFrom / docs/packet_format.md):
+ *    header[1] + transport_codes[4, TRANSPORT_FLOOD (0) and TRANSPORT_DIRECT (3) only]
+ *    + path_len[1] + path[hop_count * hash_size] + payload
+ *  path_len is NOT a byte count: bits 0-5 are the hop count (one hash per relay that has
+ *  forwarded the packet so far) and bits 6-7 are hash_size - 1 (1, 2 or 3 byte hashes; code 3
+ *  is reserved and invalid). So 0x80 = 3-byte hashes, 0 hops, and the same advert after two
+ *  relays reads 0x82 followed by 6 path bytes. Skipping the wrong number of bytes leaves path
+ *  bytes on the front of the payload, which breaks the advert signature.
  */
-export function stripPacketWrapper(packet: Buffer): { header: MeshCorePacketHeader; payload: Buffer } {
+export function stripPacketWrapper(packet: Buffer): { header: MeshCorePacketHeader; payload: Buffer; hop_count: number; path_hash_size: number } {
   if (packet.length < 2) throw new Error("packet too short to have a header");
   const header = parsePacketHeader(packet[0]!);
   let off = 1;
-  if (header.route_type === 0 || header.route_type === 3) {
-    off += 4; // transport_codes (region_code u16 LE + sub_region_code u16 LE)
-    if (packet.length < off + 1) throw new Error("packet truncated before path_len");
-    const pathLen = packet[off]!;
-    off += 1 + pathLen;
-  } else {
-    off += 1; // hop budget / TTL byte
-  }
-  if (packet.length < off) throw new Error("packet truncated before payload");
-  return { header, payload: packet.subarray(off) };
+  if (header.route_type === 0 || header.route_type === 3) off += 4; // transport codes (2 x u16)
+  if (packet.length < off + 1) throw new Error("packet truncated before path_len");
+  const pathLen = packet[off]!;
+  off += 1;
+  const hashSize = (pathLen >> 6) + 1;
+  const hopCount = pathLen & 63;
+  if (hashSize === 4) throw new Error("path_len uses the reserved hash-size code 3");
+  const pathBytes = hashSize * hopCount;
+  if (pathBytes > MAX_PATH_SIZE) throw new Error(`path of ${pathBytes} bytes exceeds MAX_PATH_SIZE`);
+  off += pathBytes;
+  if (packet.length <= off) throw new Error("packet truncated before payload");
+  return { header, payload: packet.subarray(off), hop_count: hopCount, path_hash_size: hashSize };
 }
 
 /**
