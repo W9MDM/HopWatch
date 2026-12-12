@@ -4,6 +4,7 @@ import { signSession, SESSION_COOKIE } from "../../../../../auth/session.ts";
 import { rateLimit, rateLimitReset } from "../../../../../auth/ratelimit.ts";
 import { effectiveConfig } from "../../../../../db/appsettings.ts";
 import { sendServerEvent } from "../../../../../lib/analytics.ts";
+import { requestClientIp } from "../../../../../auth/clientip.ts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,7 +23,9 @@ export async function POST(req: NextRequest) {
   }
 
   // Throttle brute force: per (ip, username) and a wider per-ip cap to stop username spraying.
-  const ip = (req.headers.get("x-forwarded-for")?.split(",")[0] ?? req.headers.get("x-real-ip") ?? "local").trim();
+  // The address the proxy wrote (server.client_ip_header), never a client-supplied X-Forwarded-For
+  // entry, so a forged header cannot reset the throttle.
+  const ip = await requestClientIp(req);
   const perUser = rateLimit(`login:${ip}:${body.username}`, 10, WINDOW_MS);
   const perIp = rateLimit(`login:${ip}`, 30, WINDOW_MS);
   if (perUser.limited || perIp.limited) {

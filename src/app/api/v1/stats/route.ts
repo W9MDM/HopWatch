@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { createHash } from "node:crypto";
 import { effectiveConfig } from "../../../../db/appsettings.ts";
 import { getPublicStats, type PublicStats } from "../../../../db/queries.ts";
+import { pickClientIp } from "../../../../lib/clientip.ts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,14 +23,6 @@ let cache: { builtAt: number; etag: string; lastModified: string; body: string; 
 // Per-IP fixed-window rate limiter (per process). Basic by design: the data is public and read-only,
 // so this only stops one client from hammering past the shared cache.
 const hits = new Map<string, { count: number; windowStart: number }>();
-
-function clientIp(req: NextRequest): string {
-  const cf = req.headers.get("cf-connecting-ip");
-  if (cf) return cf.trim();
-  const xff = req.headers.get("x-forwarded-for");
-  if (xff) return (xff.split(",")[0] ?? "").trim() || "unknown";
-  return req.headers.get("x-real-ip")?.trim() || "unknown";
-}
 
 /** Returns the Retry-After seconds when the caller is over budget this minute, else null. */
 function rateLimited(ip: string, perMin: number, now: number): number | null {
@@ -53,7 +46,7 @@ export async function GET(req: NextRequest) {
   if (!ps.enabled) return NextResponse.json({ error: "not found" }, { status: 404 });
 
   const now = Date.now();
-  const retry = rateLimited(clientIp(req), ps.rate_limit_per_min, now);
+  const retry = rateLimited(pickClientIp((h) => req.headers.get(h), cfg.server.client_ip_header), ps.rate_limit_per_min, now);
   if (retry !== null) {
     return new NextResponse(JSON.stringify({ error: "rate limited", retry_after: retry }), {
       status: 429,

@@ -1,18 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { effectiveConfig } from "../../../../../db/appsettings.ts";
 import { upsertInstance } from "../../../../../db/registry.ts";
+import { requestClientIp } from "../../../../../auth/clientip.ts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 // A stable announcer id: a UUID (what the worker sends) or any similar opaque token.
 const ID_RE = /^[A-Za-z0-9._-]{8,64}$/;
-
-function clientIp(req: NextRequest): string {
-  const xff = req.headers.get("x-forwarded-for");
-  if (xff) return xff.split(",")[0]!.trim().slice(0, 64);
-  return (req.headers.get("x-real-ip") ?? "").slice(0, 64);
-}
 
 // Public endpoint: receive a heartbeat from another HopWatch instance that opted in to announce
 // itself (registry.announce.enabled on its side). Only active when THIS instance is a hub
@@ -37,7 +32,7 @@ export async function POST(req: NextRequest) {
   const version = String(b.version ?? "").slice(0, 64);
 
   try {
-    await upsertInstance({ instance_id: id, name, url, version, ip: clientIp(req) });
+    await upsertInstance({ instance_id: id, name, url, version, ip: await requestClientIp(req) });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 });
   }

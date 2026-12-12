@@ -143,6 +143,7 @@ export default async function AdminSettingsPage() {
       hardware_guide: eff.server.ui.hardware_guide,
       privacy: { metrics_public: eff.server.metrics_public, fuzz_positions: eff.server.privacy.fuzz_positions, fuzz_decimals: eff.server.privacy.fuzz_decimals },
       updates: { enabled: eff.server.updates.enabled, github_repo: eff.server.updates.github_repo },
+      client_ip_header: eff.server.client_ip_header,
       geo_fence: eff.ingest.geo_fence,
       watchdog: eff.ingest.watchdog,
       api_public_stats: eff.api.public_stats,

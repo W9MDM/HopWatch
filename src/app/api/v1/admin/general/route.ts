@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireAdmin } from "../../../../../auth/guard.ts";
 import { effectiveConfig, saveOverrides } from "../../../../../db/appsettings.ts";
+import { isClientIpHeader } from "../../../../../lib/clientip.ts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -36,6 +37,7 @@ export async function GET(req: NextRequest) {
     display: { brand_name: cfg.server.ui.brand_name, brand_icon: cfg.server.ui.brand_icon, local_timezone: cfg.server.local_timezone, public_url: cfg.server.public_url, tile: cfg.server.ui.tile_provider, tile_dark: cfg.server.ui.tile_provider_dark, temperature_unit: cfg.server.ui.temperature_unit },
     analytics: { enabled: an.enabled, measurement_id: an.measurement_id, client: an.client, server: an.server, has_api_secret: !!an.api_secret },
     updates: { enabled: cfg.server.updates.enabled, github_repo: cfg.server.updates.github_repo },
+    client_ip_header: cfg.server.client_ip_header,
     geo_fence: cfg.ingest.geo_fence,
     watchdog: cfg.ingest.watchdog,
     api_public_stats: cfg.api.public_stats,
@@ -115,6 +117,7 @@ export async function POST(req: NextRequest) {
         enabled: b.updates?.enabled !== false, // default on
         github_repo: /^[\w.-]+\/[\w.-]+$/.test(updRepo) ? updRepo : "W9MDM/HopWatch",
       },
+      client_ip_header: isClientIpHeader(b.client_ip_header) ? b.client_ip_header : "x-forwarded-for",
       privacy: {
         fuzz_positions: !!b.privacy?.fuzz_positions,
         fuzz_decimals: num(b.privacy?.fuzz_decimals, 2, 0, 5),

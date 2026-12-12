@@ -21,7 +21,7 @@ const PRESET_PUBLIC_NAMES = new Set([
 ]);
 
 // The 16-byte expansion of the Meshtastic default/basic key (base64 "1PG7OiApB1nwvP+rz05pAQ==").
-const DEFAULT_KEY_HEX = "d4f1bb3a20290759f0bcffabcf4e6901";
+const DEFAULT_KEY_HEX = "d4f1bb3a20290759f0bcffabcf4e6901"; // gitleaks:allow (public Meshtastic default key, in every firmware)
 
 /** True only for the PUBLIC default channel key: the 1-byte selector [1] (base64 "AQ==") or the
  * full 16-byte default key. A blank key (unencrypted) or any other PSK is NOT the public default,

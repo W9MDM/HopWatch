@@ -3,6 +3,11 @@ import { MODULE_KEYS as RBAC_MODULE_KEYS } from "../auth/modules.ts";
 
 // Full HopWatch config schema (spec §6). Every key has a default where sensible so a
 // minimal YAML still boots. Validation refinements produce actionable errors at startup.
+//
+// zod 4: nested sections use `.prefault({})`, NOT `.default({})`. In zod 4 `.default(v)` returns v
+// as-is when the key is absent, so `.default({})` would yield an empty object and drop every inner
+// default; `.prefault({})` parses {} through the section, filling them in (zod 3's `.default`
+// behavior). The same applies to a default array whose elements omit fields with their own defaults.
 
 const tileProvider = z.object({
   name: z.string().default("osm"),
@@ -72,9 +77,9 @@ const server = z
             // (as a non-admin `member`) and signs in. When false, only pre-linked accounts sign in.
             auto_provision: z.boolean().default(true),
           })
-          .default({}),
+          .prefault({}),
       })
-      .default({}),
+      .prefault({}),
     // Canonical public origin (e.g. https://hopwatch.example.com), used for absolute OpenGraph/
     // social-share URLs and canonical links. Empty = derive from the request (fine for most
     // crawlers). No trailing slash.
@@ -92,7 +97,12 @@ const server = z
         enabled: z.boolean().default(true),
         github_repo: z.string().default("W9MDM/HopWatch"),
       })
-      .default({}),
+      .prefault({}),
+    // Which request header carries the real client address (login throttle, registry heartbeats,
+    // the public stats rate limit). "x-forwarded-for" uses its RIGHTMOST entry, the one the nearest
+    // proxy appended; entries to its left are client-controlled. Use "cf-connecting-ip" when
+    // Cloudflare's proxy sits in front of another proxy, "x-real-ip" for an nginx that sets only that.
+    client_ip_header: z.enum(["x-forwarded-for", "cf-connecting-ip", "x-real-ip"]).default("x-forwarded-for"),
     // Location privacy. Meshtastic nodes self-report GPS at full precision, which can pin a
     // hobbyist's home. When fuzz_positions is on, displayed coordinates (maps + public API,
     // including the position-estimate pair and node movement tracks) are rounded to
@@ -103,15 +113,15 @@ const server = z
         fuzz_positions: z.boolean().default(false),
         fuzz_decimals: z.number().int().min(0).max(5).default(2),
       })
-      .default({}),
+      .prefault({}),
     ui: z
       .object({
         brand_name: z.string().default("HopWatch"),
         // Optional brand icon shown in the header, as a data: URI (uploaded in the admin UI)
         // or an image URL. Empty = the default accent bar.
         brand_icon: z.string().default(""),
-        tile_provider: tileProvider.default({}),
-        tile_provider_dark: tileProviderDark.default({}),
+        tile_provider: tileProvider.prefault({}),
+        tile_provider_dark: tileProviderDark.prefault({}),
         role_colors: roleColors,
         // Display unit for temperatures (telemetry is ingested in Celsius from the firmware).
         temperature_unit: z.enum(["c", "f"]).default("f"),
@@ -126,7 +136,7 @@ const server = z
             server: z.boolean().default(false),
             api_secret: z.string().default(""), // Measurement Protocol secret (server only)
           })
-          .default({}),
+          .prefault({}),
         // Default "max age" node filter (minutes; 0 = show all) per map. Users can still
         // override per-browser with the map's Max-age slider.
         map_max_age: z
@@ -134,7 +144,7 @@ const server = z
             map: z.number().int().nonnegative().default(0),
             livemap: z.number().int().nonnegative().default(0),
           })
-          .default({}),
+          .prefault({}),
         // Default center for all maps (/map, /livemap, /coverage). When lat/lon are set, maps
         // open here at `zoom` instead of auto-fitting to the first node. Null = auto (old behavior).
         map_center: z
@@ -143,7 +153,7 @@ const server = z
             lon: z.number().min(-180).max(180).nullable().default(null),
             zoom: z.number().min(0).max(20).default(9),
           })
-          .default({}),
+          .prefault({}),
         // Optional external links shown as icons in the header. Empty = the icon is hidden.
         social_links: z
           .object({
@@ -151,7 +161,7 @@ const server = z
             discord: z.string().default(""),
             website: z.string().default(""),
           })
-          .default({}),
+          .prefault({}),
         // Optional "buying a node?" link to an external hardware guide, shown in the /map header
         // row and next to the hardware model on node pages. Empty url = hidden.
         hardware_guide: z
@@ -159,7 +169,7 @@ const server = z
             url: z.string().default(""),
             label: z.string().default("Hardware guide"),
           })
-          .default({}),
+          .prefault({}),
         // Optional site-wide popup (a seasonal deals list, an event notice). Off by default.
         // Shown once per browser per `id` on every page except /admin and kiosk embeds; changing
         // `id` re-shows it to everyone. `until` (YYYY-MM-DD, UTC) is the last day it shows; blank
@@ -173,11 +183,11 @@ const server = z
             until: z.string().default(""),
             body: z.string().default(""),
           })
-          .default({}),
+          .prefault({}),
       })
-      .default({}),
+      .prefault({}),
   })
-  .default({});
+  .prefault({});
 
 const mysql = z.object({
   host: z.string().default("127.0.0.1"),
@@ -193,25 +203,25 @@ const mysql = z.object({
       ca_file: z.string().default(""),
       reject_unauthorized: z.boolean().default(true),
     })
-    .default({}),
+    .prefault({}),
   pool: z
     .object({ min: z.number().int().nonnegative().default(10), max: z.number().int().positive().default(40) })
-    .default({}),
+    .prefault({}),
 });
 
 const database = z
   .object({
     // MySQL/MariaDB only (Rule 7). The mode key is retained for forward-compat but has one value.
     mode: z.enum(["mysql"]).default("mysql"),
-    mysql: mysql.default({}),
+    mysql: mysql.prefault({}),
     partitioning: z
       .object({
         granularity: z.enum(["day", "week"]).default("day"),
         precreate_ahead_days: z.number().int().positive().default(7),
       })
-      .default({}),
+      .prefault({}),
   })
-  .default({});
+  .prefault({});
 
 const retention = z
   .object({
@@ -234,7 +244,7 @@ const retention = z
   .refine((r) => r.raw_payload_days <= r.decoded_packet_days, {
     message: "retention.raw_payload_days must be <= retention.decoded_packet_days",
   })
-  .default({});
+  .prefault({});
 
 const tls = z
   .object({
@@ -244,7 +254,7 @@ const tls = z
     cert_file: z.string().default(""),
     key_file: z.string().default(""),
   })
-  .default({});
+  .prefault({});
 
 const broker = z.object({
   id: z.string(),
@@ -288,7 +298,7 @@ const ingest = z
         // v2.8 and uses the same default key, so seed it too for correct channel attribution.
         channel_keys: z.array(channelKey).default([{ name: "default", key: "AQ==" }, { name: "LongTurbo", key: "AQ==" }, { name: "Wardrive", key: "AQ==" }]),
       })
-      .default({}),
+      .prefault({}),
     // Geo-fence: when enabled, nodes whose known position falls outside this lat/lon bounding box are
     // marked position_ignored, so a far-off region bridged in over MQTT stops polluting the local maps
     // and coverage. Reuses position_ignored (already excluded everywhere), so it hides rather than
@@ -301,7 +311,7 @@ const ingest = z
         min_lon: z.number().default(0),
         max_lon: z.number().default(0),
       })
-      .default({}),
+      .prefault({}),
     // Self-healing broker watchdog. A broker can report connected while silently delivering
     // nothing (a wedged socket, a subscription lost after a server-side change). mqtt.js only
     // reconnects when the socket actually closes, so this state can persist until a manual
@@ -316,7 +326,7 @@ const ingest = z
         stall_seconds: z.number().int().min(30).default(300),
         notify_on_heal: z.boolean().default(true),
       })
-      .default({}),
+      .prefault({}),
   });
 
 const alertRule = z
@@ -353,7 +363,7 @@ const alerts = z
             avatar_url: z.string().default(""),
             webhooks: z.array(z.string().url()).default([]),
           })
-          .default({}),
+          .prefault({}),
         smtp: z
           .object({
             host: z.string().default(""),
@@ -363,9 +373,9 @@ const alerts = z
             from: z.string().default(""),
             starttls: z.boolean().default(true),
           })
-          .default({}),
+          .prefault({}),
       })
-      .default({}),
+      .prefault({}),
     // Operational / admin alerts: a SEPARATE delivery channel for HopWatch's own operational events
     // (the ingest self-heal watchdog today), kept apart from `delivery` above so ops chatter lands in
     // an admin-only channel instead of wherever the alert rules and the daily digest post. Each
@@ -377,19 +387,19 @@ const alerts = z
         webhook: z.array(z.string().url()).default([]),
         ntfy: z.array(z.string()).default([]),
       })
-      .default({}),
+      .prefault({}),
     rules: z.array(alertRule).default([]),
   })
-  .default({});
+  .prefault({});
 
 const analytics = z
   .object({
-    mute: z.object({ seed: z.array(z.number().int()).default([]) }).default({}),
+    mute: z.object({ seed: z.array(z.number().int()).default([]) }).prefault({}),
     spam_score: z
       .object({
         window_hours: z.number().int().positive().default(24),
       })
-      .default({}),
+      .prefault({}),
     health_score: z
       .object({
         weights: z.record(z.string(), z.number()).default({
@@ -400,8 +410,8 @@ const analytics = z
           anomalies: 0.15,
         }),
       })
-      .default({}),
-    records: z.object({ enabled: z.boolean().default(true) }).default({}),
+      .prefault({}),
+    records: z.object({ enabled: z.boolean().default(true) }).prefault({}),
     rollups: z
       .object({
         // How many already-folded hours the slow loop re-folds each run. The frontier watermark is
@@ -411,7 +421,7 @@ const analytics = z
         // idempotent bucket upserts, so re-folding recomputes rather than double-counts. 0 disables.
         refold_hours: z.number().int().nonnegative().max(168).default(6),
       })
-      .default({}),
+      .prefault({}),
     // Mesh resilience (/graph/resilience): critical relays, cut nodes, failure simulation and
     // sub-mesh clusters over the zero-hop RF link graph (direct receptions + NeighborInfo seen in
     // the last window_days). Computed by the worker's slow loop into mesh_resilience.
@@ -420,7 +430,7 @@ const analytics = z
         enabled: z.boolean().default(true),
         window_days: z.number().int().min(1).max(30).default(7),
       })
-      .default({}),
+      .prefault({}),
     // GitHub repo stats (/admin/github): the worker snapshots the repo's traffic (clones, views,
     // referrers), release-asset download counts and stars into github_* tables, because GitHub only
     // keeps 14 days of traffic. repo blank = server.updates.github_repo. token is a GitHub PAT with
@@ -431,9 +441,9 @@ const analytics = z
         repo: z.string().default(""),
         token: z.string().default(""),
       })
-      .default({}),
+      .prefault({}),
   })
-  .default({});
+  .prefault({});
 
 export const configSchema = z.object({
   version: z.literal(1),
@@ -454,9 +464,9 @@ export const configSchema = z.object({
           cache_seconds: z.number().int().min(10).max(3600).default(60),
           rate_limit_per_min: z.number().int().min(1).max(6000).default(30),
         })
-        .default({}),
+        .prefault({}),
     })
-    .default({}),
+    .prefault({}),
   // Phase 4+ blocks are accepted now (off by default) so config need not change later.
   livemap: z
     .object({
@@ -467,7 +477,7 @@ export const configSchema = z.object({
       max_animations_per_sec: z.number().int().positive().default(50),
       trail_decay_seconds: z.number().int().positive().default(30),
     })
-    .default({}),
+    .prefault({}),
   // RF / propagation jobs. Structured (not a freeform record) so link budget, propagation
   // detection, and weather ingest are editable in /admin/settings (DB-backed, hot-reloaded)
   // per CLAUDE.md Rule 1, instead of only via YAML/env. Passthrough keeps any extra keys.
@@ -485,7 +495,7 @@ export const configSchema = z.object({
           antenna_height_m: z.number().default(3),
           elevation_url: z.string().default("https://api.open-elevation.com/api/v1/lookup"),
         })
-        .default({}),
+        .prefault({}),
       propagation: z
         .object({
           enabled: z.boolean().default(false),
@@ -495,13 +505,13 @@ export const configSchema = z.object({
           // A node farther than this (km) heard direct for the first time logs a DX event.
           dx_distance_threshold_km: z.number().positive().default(25),
         })
-        .default({}),
+        .prefault({}),
       weather: z
         .object({
           enabled: z.boolean().default(false),
           stations: z.array(z.string()).default([]),
         })
-        .default({}),
+        .prefault({}),
       // Solar/geomagnetic space weather from NOAA SWPC. Provides propagation context
       // (geomagnetic Kp, 10.7cm solar flux, solar wind) alongside detected DX/enhancements.
       space_weather: z
@@ -512,10 +522,10 @@ export const configSchema = z.object({
           flux_url: z.string().default("https://services.swpc.noaa.gov/products/summary/10cm-flux.json"),
           solar_wind_url: z.string().default("https://services.swpc.noaa.gov/products/summary/solar-wind-speed.json"),
         })
-        .default({}),
+        .prefault({}),
     })
     .passthrough()
-    .default({}),
+    .prefault({}),
   // Estimated positions for nodes that never transmit a location. This is estimation,
   // not GPS: results live in a separate table, are labelled position_source=estimated,
   // and never merge with or shadow a real position row.
@@ -531,7 +541,7 @@ export const configSchema = z.object({
       use_terrain_refinement: z.boolean().default(false),
       feed_coverage_heatmap: z.boolean().default(false),
     })
-    .default({}),
+    .prefault({}),
   // Two-way mesh TX subsystem (v2.0). Passive by default: TX only happens when `enabled`
   // AND `armed` are both true and `dry_run` is false. Managed in /admin/tx (DB-backed,
   // hot-reloaded); defaults live here per CLAUDE.md Rule 1.
@@ -549,7 +559,7 @@ export const configSchema = z.object({
           per_minute: z.number().int().positive().default(3),
           per_hour: z.number().int().positive().default(30),
         })
-        .default({}),
+        .prefault({}),
       max_channel_util: z.number().min(0).max(100).default(25),
       from_node: z.number().int().nonnegative().default(0), // 0 = unset; required before arming
       // Set the OK-to-MQTT bit (Data.bitfield bit 0) on packets HopWatch transmits, so
@@ -608,7 +618,7 @@ export const configSchema = z.object({
               // trigger also firing on the main channel.
               channels: z.array(z.string()).default([]),
             }))
-            .default([
+            .prefault([
               { pattern: "\\bping\\b", reply: "pong to {short}: {rssi} dBm / {snr} dB SNR, {hops} hop(s) via {via}", reply_via: "match" },
               { pattern: "\\btest\\b", reply: "ack {short}: heard you at {rssi} dBm / {snr} dB, {hops} hop(s) via {via}", reply_via: "match" },
             ]),
@@ -624,7 +634,7 @@ export const configSchema = z.object({
               channel: z.string().default(""),
               message: z.string().default("Welcome to the mesh, {name}! Heard you {hops} hop(s) away via {via}."),
             })
-            .default({}),
+            .prefault({}),
           // Polite one-time nudge to a node that repeats the same short message many times in a
           // short window (a stuck tester spamming the mesh). Sent as a single DM to that node, then
           // silent for cooldown_minutes so the nudge itself never becomes spam. Off by default.
@@ -637,9 +647,9 @@ export const configSchema = z.object({
               cooldown_minutes: z.number().int().positive().default(60), // min gap between nudges to a node
               message: z.string().default("Hi {short}, we are seeing {count} repeats of the same message from you on the mesh. If you are testing, a couple is plenty. Thanks for keeping the airwaves clear! 73"),
             })
-            .default({}),
+            .prefault({}),
         })
-        .default({}),
+        .prefault({}),
       // Automatic topology mapping: the worker enqueues traceroutes only for active nodes
       // whose route is missing or older than interval_hours, so the same nodes are not traced
       // repeatedly. Requires TX enabled + armed + dry-run off (a traceroute must be sent).
@@ -655,7 +665,7 @@ export const configSchema = z.object({
           transport: z.enum(["rf", "mqtt"]).default("rf"),
           only_routers: z.boolean().default(false), // trace only router/repeater infrastructure
         })
-        .default({}),
+        .prefault({}),
       // Remote-admin scanner: periodically send a DeviceMetadata admin request to active nodes via
       // the station node (which PKI-encrypts it as an authorized admin). Nodes that answer are
       // administrable and kept in a persistent record (remote_admin). Requires TX enabled + armed
@@ -674,11 +684,11 @@ export const configSchema = z.object({
           // piles up failed sends. Default on; set false to probe all recently-heard nodes.
           owned_only: z.boolean().default(true),
         })
-        .default({}),
+        .prefault({}),
       // Quick/canned messages shown as one-tap buttons in the compose box.
       canned_messages: z.array(z.string()).default([]),
     })
-    .default({}),
+    .prefault({}),
   // Predicted RF coverage model (the /coverage range-ring layer). Meshtastic does not
   // broadcast power/height, so per-node overrides + these defaults drive the estimate.
   coverage: z
@@ -692,7 +702,7 @@ export const configSchema = z.object({
       reference_loss_db_1km: z.number().default(100),
       max_radius_km: z.number().positive().default(60),
     })
-    .default({}),
+    .prefault({}),
   // Wardrive RF coverage heat map (/wardrive). A coverage sample is only honest when the gateway
   // that heard the transmission is a FIXED point: a mobile gateway riding along with a node hears
   // it perfectly the whole drive, painting a bogus "great coverage" trail. The worker flags a node
@@ -704,7 +714,7 @@ export const configSchema = z.object({
       mobile_span_deg: z.number().positive().default(0.2), // ~22 km lat; wider own-track => mobile
       mobile_min_fixes: z.number().int().positive().default(4),
     })
-    .default({}),
+    .prefault({}),
   // MQTT text bridge (opt-in, off by default). Forwards TEXT_MESSAGE_APP packets between the
   // local broker and remote peer brokers, gated by the sender's OK-to-MQTT bit (see Rule 2).
   // Both `enabled` (config) and `armed` (runtime kill switch) must be true to forward anything.
@@ -732,7 +742,7 @@ export const configSchema = z.object({
       mqtt_to_rf: z.boolean().default(false),
       patch_hold_seconds: z.number().int().min(3).max(600).default(20),
     })
-    .default({}),
+    .prefault({}),
   // Public decoded-text JSON feed (opt-in, off by default). Re-publishes TEXT_MESSAGE_APP
   // broadcasts that HopWatch decoded on a PUBLIC-default-key channel as compact JSON to one MQTT
   // broker, so downstream consumers (Home Assistant, dashboards) get the de-duplicated text feed
@@ -770,7 +780,7 @@ export const configSchema = z.object({
       // Max UTF-8 chars of body to publish (Meshtastic text is at most ~237 bytes anyway).
       max_text_chars: z.number().int().min(1).max(512).default(240),
     })
-    .default({}),
+    .prefault({}),
   // Optional station node (phase 2): direct TCP/HTTP link to a local Meshtastic node.
   node: z
     .object({
@@ -790,9 +800,9 @@ export const configSchema = z.object({
           stale_days: z.number().int().positive().default(7),
           favorite_repeaters: z.boolean().default(true),
         })
-        .default({}),
+        .prefault({}),
     })
-    .default({}),
+    .prefault({}),
   // Scheduled automations: templated messages sent on a daily time or a fixed interval. Each is
   // sent as our own TX node through the armed tx_outbox (RF or MQTT), so it obeys every TX rail +
   // audit. Templates support {count} {total} {gateways} {packets} {msgs} {time} {date} {brand}.
@@ -839,7 +849,7 @@ export const configSchema = z.object({
       // {area_all} for the alert's full area list regardless of zones_only.
       template: z.string().default("WX {event} ({severity}) {area} until {expires}"),
     })
-    .default({}),
+    .prefault({}),
   // Role-based access control. Custom roles, each granting a set of module keys; managed in
   // /admin/roles (DB-backed, hot-reloaded). Anonymous users get `anonymous_role`; API tokens
   // default to `token_default_role`; a signed-in non-admin session maps to `member_role`
@@ -868,7 +878,7 @@ export const configSchema = z.object({
           { key: "public", label: "Public (anonymous)", admin: false, can_tx: false, modules: ["dashboard", "map", "livemap", "coverage", "history", "nodes", "power", "gateways", "messages", "records"] },
         ]),
     })
-    .default({}),
+    .prefault({}),
   digest: z
     .object({
       enabled: z.boolean().default(false),
@@ -877,7 +887,7 @@ export const configSchema = z.object({
       include: z.array(z.string()).default([]),
       attach_ics: z.boolean().default(true),
     })
-    .default({}),
+    .prefault({}),
   features: z
     .object({
       live_views: z.boolean().default(true),
@@ -885,7 +895,7 @@ export const configSchema = z.object({
       reference_sheet_pdf: z.boolean().default(false),
       ambience_mode: z.boolean().default(false),
     })
-    .default({}),
+    .prefault({}),
   // Instance registry (opt-in; off by default both ways). A deployment can ANNOUNCE itself to a hub
   // so a directory of HopWatch instances exists, and any instance can BE a hub that collects those
   // announcements. The heartbeat is minimal identity only (name, public URL, version, timestamps),
@@ -906,16 +916,16 @@ export const configSchema = z.object({
           public_url: z.string().default(""),
           interval_minutes: z.number().int().positive().default(360), // heartbeat cadence (6h)
         })
-        .default({}),
+        .prefault({}),
       hub: z
         .object({
           enabled: z.boolean().default(false),
           // Hide instances not heard from in this many days from the directory. 0 = never age out.
           stale_days: z.number().int().nonnegative().default(30),
         })
-        .default({}),
+        .prefault({}),
     })
-    .default({}),
+    .prefault({}),
   // Discord slash-command bot, served over HTTP interactions (no persistent gateway; the web process
   // verifies each request's Ed25519 signature and replies). application_id + public_key are public;
   // bot_token is a live credential encrypted at rest (SECRET_PATHS, Rule 6). guild_id is optional: set
@@ -928,7 +938,7 @@ export const configSchema = z.object({
       bot_token: z.string().default(""),
       guild_id: z.string().default(""),
     })
-    .default({}),
+    .prefault({}),
   // MeshCore subsystem (see docs/meshcore.md). Opt-in, passive by default. Nothing in this
   // section affects a Meshtastic-only install while enabled=false. Brokers themselves live in
   // mc_broker, not here; this block holds the subsystem-wide switches, the CoreScope poll
@@ -959,7 +969,7 @@ export const configSchema = z.object({
             )
             .default([]),
         })
-        .default({}),
+        .prefault({}),
       // Native MeshCore MQTT subscriber (Phase 2). Connects to a MeshCore broker, subscribes to
       // the MeshCore topic tree, decodes the Dutch-MeshCore JSON envelope that wraps the raw
       // packet bytes, parses each MeshCore packet, and upserts into mc_node (for ADVERTs).
@@ -972,7 +982,7 @@ export const configSchema = z.object({
           broker_url: z.string().default("mqtt://127.0.0.1:1883"),
           topic_filter: z.string().default("meshcore/#"),
         })
-        .default({}),
+        .prefault({}),
       announce: z
         .object({
           enabled: z.boolean().default(false),
@@ -1001,16 +1011,16 @@ export const configSchema = z.object({
           // broker uses a different topic convention.
           topic: z.string().default(""),
         })
-        .default({}),
+        .prefault({}),
       bridge: z
         .object({
           enabled: z.boolean().default(false),
           armed: z.boolean().default(false),
         })
-        .default({}),
+        .prefault({}),
     })
-    .default({}),
-  aprs_is: z.record(z.string(), z.unknown()).default({}),
+    .prefault({}),
+  aprs_is: z.record(z.string(), z.unknown()).prefault({}),
 });
 
 export type HopWatchConfig = z.infer<typeof configSchema>;

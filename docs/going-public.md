@@ -83,6 +83,11 @@ server {
 }
 ```
 
+`$proxy_add_x_forwarded_for` appends the visitor address as the last `X-Forwarded-For` entry, which is
+what HopWatch's default `server.client_ip_header` (`x-forwarded-for`, rightmost entry) reads for the login
+throttle. If you put Cloudflare's proxy in front of this nginx, switch that setting to `cf-connecting-ip`
+in `/admin/settings` -> General -> Reverse proxy.
+
 Enable it and get a certificate (certbot rewrites the file to add the 443 TLS server block):
 
 ```bash

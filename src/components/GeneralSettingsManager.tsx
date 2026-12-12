@@ -12,6 +12,7 @@ export interface GeneralSettings {
   hardware_guide: { url: string; label: string };
   privacy: { metrics_public: boolean; fuzz_positions: boolean; fuzz_decimals: number };
   updates: { enabled: boolean; github_repo: string };
+  client_ip_header: "x-forwarded-for" | "cf-connecting-ip" | "x-real-ip";
   geo_fence: { enabled: boolean; min_lat: number; max_lat: number; min_lon: number; max_lon: number };
   watchdog: { enabled: boolean; stall_seconds: number; notify_on_heal: boolean };
   api_public_stats: { enabled: boolean; cache_seconds: number; rate_limit_per_min: number };
@@ -248,6 +249,16 @@ export function GeneralSettingsManager({ initial }: { initial: GeneralSettings }
           <label className="space-y-1"><span className="block stat-label">GitHub repo (owner/name)</span><input value={s.updates.github_repo} onChange={(e) => upd("github_repo", e.target.value)} placeholder="W9MDM/HopWatch" className={`${inp} w-56`} /></label>
         </div>
         <p className="text-[11px] text-ink-faint">When on, Service controls shows a prompt if a newer release exists. Checking never installs anything; the update itself is the &quot;Update now&quot; button.</p>
+      </div>
+
+      <div className="space-y-2 border-t border-line pt-3">
+        <div className="stat-label">Reverse proxy: client address header</div>
+        <select value={s.client_ip_header} onChange={(e) => setS({ ...s, client_ip_header: e.target.value as GeneralSettings["client_ip_header"] })} className={`${inp} w-72`}>
+          <option value="x-forwarded-for">X-Forwarded-For, rightmost entry (Cloudflare tunnel, nginx)</option>
+          <option value="cf-connecting-ip">CF-Connecting-IP (Cloudflare proxy in front of nginx)</option>
+          <option value="x-real-ip">X-Real-IP (nginx that sets only X-Real-IP)</option>
+        </select>
+        <p className="text-[11px] text-ink-faint">Where the login throttle, registry heartbeats and the public stats rate limit read the visitor&apos;s address. Pick the header your proxy writes. A client can add its own entries to the left of X-Forwarded-For, so only the rightmost one (added by your proxy) is trusted.</p>
       </div>
 
       <div className="space-y-2 border-t border-line pt-3">
