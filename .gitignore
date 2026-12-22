@@ -19,3 +19,6 @@ config/hopwatch.yaml
 /*.proto
 /*.cpp
 /*.hpp
+
+# Local agent/token ops log (see its header); never committed or mirrored.
+usage-log.md
