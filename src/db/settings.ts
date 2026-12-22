@@ -1,5 +1,6 @@
 import { query } from "./client.ts";
 import { toMysqlUtc } from "../lib/time.ts";
+import { cached } from "../lib/ttlcache.ts";
 import { encryptSecret, decryptSecret } from "../lib/secrets.ts";
 import type { HopWatchConfig } from "../config/schema.ts";
 
@@ -36,7 +37,8 @@ export async function seedIngestConfig(cfg: HopWatchConfig): Promise<void> {
         `INSERT IGNORE INTO mqtt_broker
            (id, enabled, host, port, username, password, client_id, tls_enabled, tls_insecure, qos, topics, root_topic, updated_at)
          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-        [br.id, 1, br.host, br.port, br.username, br.password, br.client_id || `hopwatch-${br.id}`,
+        // Encrypted like upsertBroker does (Rule 6); the seed used to store the password verbatim.
+        [br.id, 1, br.host, br.port, br.username, encryptSecret(br.password ?? ""), br.client_id || `hopwatch-${br.id}`,
          br.tls.enabled ? 1 : 0, br.tls.insecure_skip_verify ? 1 : 0, br.qos, JSON.stringify(br.topics), br.root_topic ?? "", toMysqlUtc(new Date())],
       );
     }
@@ -45,7 +47,7 @@ export async function seedIngestConfig(cfg: HopWatchConfig): Promise<void> {
   if (Number(k?.c ?? 0) === 0) {
     seeded = true;
     for (const ck of cfg.ingest.decode.channel_keys) {
-      await query(`INSERT IGNORE INTO channel_key (name, key_b64, updated_at) VALUES (?,?,?)`, [ck.name, ck.key, toMysqlUtc(new Date())]);
+      await query(`INSERT IGNORE INTO channel_key (name, key_b64, updated_at) VALUES (?,?,?)`, [ck.name, encryptSecret(ck.key), toMysqlUtc(new Date())]);
     }
   }
   if (seeded) await bumpRev();
@@ -209,7 +211,12 @@ export async function deleteForwardRule(id: string): Promise<void> {
 }
 
 /** Channel ids seen recently, for the forwarding UI channel picker. */
-export async function distinctChannels(): Promise<string[]> {
+/** Channels seen in the last week, for filter dropdowns. Cached a minute (read-only result). */
+export function distinctChannels(): Promise<string[]> {
+  return cached("distinctChannels", 60_000, loadDistinctChannels);
+}
+
+async function loadDistinctChannels(): Promise<string[]> {
   const rows = await query<{ channel_id: string }>(
     `SELECT DISTINCT channel_id FROM packets
      WHERE channel_id IS NOT NULL AND channel_id <> '' AND first_seen_at >= (UTC_TIMESTAMP() - INTERVAL 7 DAY)

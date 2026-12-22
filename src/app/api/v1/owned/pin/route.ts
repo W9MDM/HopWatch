@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireModule } from "../../../../../auth/rbac.ts";
 import { requestActor } from "../../../../../auth/actor.ts";
-import { canEditObservedNode } from "../../../../../db/ownednodes.ts";
+import { canPinObservedNode } from "../../../../../db/ownednodes.ts";
 import { validatePin } from "../../../../../lib/positionoverride.ts";
 import { clearPositionOverride, getPositionOverride, setPositionOverride } from "../../../../../db/positionoverride.ts";
 
@@ -12,6 +12,8 @@ export const dynamic = "force-dynamic";
 // the claimed record (or a member of its owning group, or an edit share) can move their node on every
 // map, e.g. a fixed site whose radio has no GPS or reports a coarse fix. Admins can pin any node via
 // /api/v1/admin/nodes/:id/position-override. set_by records the username either way.
+// An owner may pin only once an admin has verified the claim (owned_node.owner_verified): claiming
+// needs no proof of control, and a pin moves the node on every public map.
 function numParam(req: NextRequest): number | null {
   const n = Number(new URL(req.url).searchParams.get("num_id"));
   return Number.isInteger(n) && n > 0 && n <= 0xffffffff ? n : null;
@@ -24,7 +26,9 @@ async function gate(req: NextRequest): Promise<{ num: number; username: string }
   if (!actor) return NextResponse.json({ error: "sign in required" }, { status: 401 });
   const num = numParam(req);
   if (!num) return NextResponse.json({ error: "num_id required" }, { status: 400 });
-  if (!(await canEditObservedNode(actor, num))) return NextResponse.json({ error: "only the node's owner can move it" }, { status: 403 });
+  if (!(await canPinObservedNode(actor, num))) {
+    return NextResponse.json({ error: "only the node's verified owner can move it; ask an admin to verify your ownership" }, { status: 403 });
+  }
   return { num, username: actor.username };
 }
 

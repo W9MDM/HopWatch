@@ -2,6 +2,13 @@
 // full-table scans (spec §3). All reads go through the shared pool.
 import { demodFloorDb } from "../lib/demodfloor.ts";
 import { query, clampLimit } from "./client.ts";
+import { cached } from "../lib/ttlcache.ts";
+
+// Web-process caches for reads that every map render or filter dropdown repeats. The map loaders
+// are current-state snapshots (30s stale at most); the broker list scans a week of packets for a
+// handful of names, so a minute is plenty. Callers must treat cached results as read-only.
+export const MAP_CACHE_MS = 30_000;
+export const LIST_CACHE_MS = 60_000;
 import { toMysqlUtc, localDayStartUtc } from "../lib/time.ts";
 import { haversineKm } from "../lib/geo.ts";
 import { formatNodeId } from "../meshtastic/types.ts";
@@ -111,7 +118,11 @@ export interface CoverageSample { lat: number; lon: number; snr: number | null; 
  *    and a co-traveler can only be heard direct (hops=0), never relayed, so it cannot fake reach.
  *
  * Binning at `decimals` both aggregates the map and honours the request's location-privacy policy.
+ * The result is a multi-month aggregate, so it is cached in the web process for
+ * COVERAGE_CACHE_MS per distinct parameter set (a new sample shows up within that window).
  */
+export const COVERAGE_CACHE_MS = 5 * 60_000;
+
 export async function getCoverageSamples(
   opts: { days?: number; channelId?: string; decimals?: number; limit?: number; excludeMobileGateways?: boolean; mode?: "signal" | "reach" } = {},
 ): Promise<CoverageSample[]> {
@@ -119,9 +130,17 @@ export async function getCoverageSamples(
   const dec = clampLimit(opts.decimals ?? 4, 4, 4); // 1..4 decimal grid (4 ~= 11m, 3 ~= 110m)
   const limit = clampLimit(opts.limit ?? 8000, 20000, 8000);
   const reach = opts.mode === "reach";
+  const excludeMobile = opts.excludeMobileGateways !== false;
+  const key = `coverage:${reach ? "reach" : "signal"}:${days}:${dec}:${limit}:${excludeMobile ? 1 : 0}:${opts.channelId ?? ""}`;
+  return cached(key, COVERAGE_CACHE_MS, () => coverageQuery(days, dec, limit, reach, excludeMobile, opts.channelId));
+}
+
+function coverageQuery(
+  days: number, dec: number, limit: number, reach: boolean, excludeMobile: boolean, channelId: string | undefined,
+): Promise<CoverageSample[]> {
   const params: unknown[] = [days];
   let chan = "";
-  if (opts.channelId) { chan = " AND channel_id = ?"; params.push(opts.channelId); }
+  if (channelId) { chan = " AND channel_id = ?"; params.push(channelId); }
   if (reach) {
     // All receptions; fewest hops to reach the mesh per cell (mobile gateways kept, see above).
     return query<CoverageSample>(
@@ -136,7 +155,7 @@ export async function getCoverageSamples(
     );
   }
   // Signal mode: direct only, strongest SNR per cell, mobile gateways dropped.
-  const mobile = opts.excludeMobileGateways === false
+  const mobile = !excludeMobile
     ? ""
     : " AND gateway_id NOT IN (SELECT node_id FROM node_mobility WHERE is_mobile = 1)";
   return query<CoverageSample>(
@@ -527,7 +546,12 @@ export async function listGateways(opts: { broker?: string; channelId?: string }
   if (opts.channelId) {
     // packets is partitioned on first_seen_at with PK (id, first_seen_at), so the join MUST carry
     // r.packet_first_seen_at too; id alone cannot prune partitions and scans the whole table.
-    channelClause = " AND EXISTS (SELECT 1 FROM receptions r JOIN packets pk ON pk.id = r.packet_id AND pk.first_seen_at = r.packet_first_seen_at WHERE r.gateway_id = gw.gateway_id AND pk.channel_id = ?)";
+    // Bounded to the same 30-day window as node membership: without a constant rx_time bound the
+    // EXISTS probes every daily receptions partition per gateway.
+    channelClause = ` AND EXISTS (SELECT 1 FROM receptions r JOIN packets pk ON pk.id = r.packet_id AND pk.first_seen_at = r.packet_first_seen_at
+                        WHERE r.gateway_id = gw.gateway_id AND pk.channel_id = ?
+                          AND r.rx_time >= (UTC_TIMESTAMP() - INTERVAL ${MEMBERSHIP_DAYS} DAY)
+                          AND pk.first_seen_at >= (UTC_TIMESTAMP() - INTERVAL ${MEMBERSHIP_DAYS + 1} DAY))`;
     params.push(opts.channelId);
   }
   return query(
@@ -617,7 +641,11 @@ export async function brokersWithClientRoster(): Promise<string[]> {
 }
 
 /** Broker ids observed in traffic recently, for filter dropdowns. */
-export async function distinctBrokers(): Promise<string[]> {
+export function distinctBrokers(): Promise<string[]> {
+  return cached("distinctBrokers", LIST_CACHE_MS, loadDistinctBrokers);
+}
+
+async function loadDistinctBrokers(): Promise<string[]> {
   const rows = await query<{ source_broker_id: string }>(
     `SELECT DISTINCT source_broker_id FROM packets
      WHERE source_broker_id IS NOT NULL AND source_broker_id <> '' AND first_seen_at >= (UTC_TIMESTAMP() - INTERVAL 7 DAY)
@@ -700,12 +728,8 @@ function buildNodeFilter(opts: NodeFilter): { where: string; params: unknown[] }
     if (/^\d+$/.test(bare)) { idParts.push("n.node_id = ?"); params.push(Number(bare)); }
     clauses.push(`(${idParts.join(" OR ")})`);
   }
-  if (opts.broker || opts.channelId) {
-    const parts: string[] = [];
-    if (opts.broker) { parts.push("pk.source_broker_id = ?"); params.push(opts.broker); }
-    if (opts.channelId) { parts.push("pk.channel_id = ?"); params.push(opts.channelId); }
-    clauses.push(`EXISTS (SELECT 1 FROM packets pk WHERE pk.from_node_id = n.node_id AND ${parts.join(" AND ")})`);
-  }
+  const member = packetExistsClause(opts.broker, opts.channelId);
+  if (member) { clauses.push(member.sql); params.push(...member.params); }
   if (opts.role) { clauses.push("n.role = ?"); params.push(opts.role); }
   if (opts.hw) { clauses.push("n.hw_model = ?"); params.push(opts.hw); }
   if (opts.kind === "gateway") clauses.push("n.is_gateway = 1");
@@ -765,12 +789,8 @@ export async function countNodes(opts: NodeFilter = {}): Promise<number> {
 export async function nodeStats(scope: { broker?: string; channelId?: string } = {}): Promise<{ total: number; active1h: number; active12h: number; active24h: number; active7d: number; active30d: number; withPosition: number; gateways: number }> {
   const params: unknown[] = [];
   const clauses = ["n.mute_hidden = 0"];
-  if (scope.broker || scope.channelId) {
-    const parts: string[] = [];
-    if (scope.broker) { parts.push("pk.source_broker_id = ?"); params.push(scope.broker); }
-    if (scope.channelId) { parts.push("pk.channel_id = ?"); params.push(scope.channelId); }
-    clauses.push(`EXISTS (SELECT 1 FROM packets pk WHERE pk.from_node_id = n.node_id AND ${parts.join(" AND ")})`);
-  }
+  const member = packetExistsClause(scope.broker, scope.channelId);
+  if (member) { clauses.push(member.sql); params.push(...member.params); }
   const [row] = await query<{ total: number; a1: number; a12: number; a24: number; a7: number; a30: number; pos: number; gw: number }>(
     `SELECT COUNT(*) total,
             SUM(n.last_seen_at >= (UTC_TIMESTAMP() - INTERVAL 1 HOUR)) a1,
@@ -983,7 +1003,11 @@ export interface HeardEntry { gateway_id: number; name: string | null; broker: s
 // node_id -> gateways heard from (direct first, then by RSSI, capped) for map hover cards.
 // When a broker is selected, only gateways reporting through that broker are listed, matching
 // the broker-scoped hop/direct-gateway counts on the same hover.
-export async function heardByMap(broker?: string): Promise<Map<number, HeardEntry[]>> {
+export function heardByMap(broker?: string): Promise<Map<number, HeardEntry[]>> {
+  return cached(`heardBy:${broker ?? ""}`, MAP_CACHE_MS, () => loadHeardByMap(broker));
+}
+
+async function loadHeardByMap(broker?: string): Promise<Map<number, HeardEntry[]>> {
   // The per-node cap is applied in SQL, not after the fact. This used to select EVERY recently
   // active (gateway, node) pair with no LIMIT and then keep the top 8 per node in JS: on a regional
   // mesh with 3,000 nodes and 30 gateways that is up to ~90,000 rows pulled into Node and 99% of
@@ -1075,20 +1099,35 @@ const MEMBERSHIP_DAYS = 30;
  * makes the filter mean something defensible ("recently", not "ever").
  */
 function packetMembership(f: MapFilter): { sql: string; params: unknown[] } {
+  const c = packetExistsClause(f.broker, f.channelId);
+  return c ? { sql: ` AND ${c.sql}`, params: c.params } : { sql: "", params: [] };
+}
+
+/**
+ * The bounded membership EXISTS on its own (no leading AND), or null when neither filter is set.
+ * Shared by the map (packetMembership), the nodes list/count (buildNodeFilter) and the nodes-page
+ * header (nodeStats). The nodes-page copies were written without the bound and re-introduced the
+ * D21 cliff: 4.1 s per anonymous request against 0.12 s bounded.
+ */
+function packetExistsClause(broker?: string, channelId?: string): { sql: string; params: unknown[] } | null {
   const parts: string[] = [];
   const params: unknown[] = [];
-  if (f.broker) { parts.push("pk.source_broker_id = ?"); params.push(f.broker); }
-  if (f.channelId) { parts.push("pk.channel_id = ?"); params.push(f.channelId); }
-  if (parts.length === 0) return { sql: "", params: [] };
+  if (broker) { parts.push("pk.source_broker_id = ?"); params.push(broker); }
+  if (channelId) { parts.push("pk.channel_id = ?"); params.push(channelId); }
+  if (parts.length === 0) return null;
   return {
-    sql: ` AND EXISTS (SELECT 1 FROM packets pk WHERE pk.from_node_id = n.node_id
+    sql: `EXISTS (SELECT 1 FROM packets pk WHERE pk.from_node_id = n.node_id
              AND pk.first_seen_at >= (UTC_TIMESTAMP() - INTERVAL ${MEMBERSHIP_DAYS} DAY)
              AND ${parts.join(" AND ")})`,
     params,
   };
 }
 
-export async function getMapData(filter: MapFilter = {}): Promise<{ nodes: MapNode[]; links: MapLink[] }> {
+export function getMapData(filter: MapFilter = {}): Promise<{ nodes: MapNode[]; links: MapLink[] }> {
+  return cached(`map:${JSON.stringify([filter.broker ?? "", filter.channelId ?? ""])}`, MAP_CACHE_MS, () => loadMapData(filter));
+}
+
+async function loadMapData(filter: MapFilter): Promise<{ nodes: MapNode[]; links: MapLink[] }> {
   const m = packetMembership(filter);
   // hops = fewest hops any gateway used to hear this node in the last 24h (0 = direct heard),
   // served from the hourly rollup + raw tail (hopsAggregateSql). When a broker is selected,
@@ -1206,7 +1245,11 @@ const LATEST_ESTIMATE = `(
 
 // Estimated-position nodes for the map, shaped like MapNode with position_source='estimated'.
 // A node that has a real position is excluded (a real fix supersedes the estimate).
-export async function getEstimatedMapNodes(filter: MapFilter = {}): Promise<MapNode[]> {
+export function getEstimatedMapNodes(filter: MapFilter = {}): Promise<MapNode[]> {
+  return cached(`mapEst:${JSON.stringify([filter.broker ?? "", filter.channelId ?? ""])}`, MAP_CACHE_MS, () => loadEstimatedMapNodes(filter));
+}
+
+async function loadEstimatedMapNodes(filter: MapFilter): Promise<MapNode[]> {
   const m = packetMembership(filter);
   const nodes = await query<MapNode>(
     `SELECT n.node_id, n.long_name, n.short_name, n.role, n.hw_model, n.firmware_version,
@@ -1270,7 +1313,11 @@ export async function getEstimatedNodes(): Promise<EstimatedNode[]> {
 
 // Positions to seed the live-map cache, plus inferred RF topology (NeighborInfo links
 // among positioned nodes within the inference window) drawn as a dashed underlay.
-export async function getLiveMapData(hours = 24, broker?: string): Promise<LiveMapData> {
+export function getLiveMapData(hours = 24, broker?: string): Promise<LiveMapData> {
+  return cached(`liveMap:${hours}:${broker ?? ""}`, MAP_CACHE_MS, () => loadLiveMapData(hours, broker));
+}
+
+async function loadLiveMapData(hours: number, broker?: string): Promise<LiveMapData> {
   // Scope hops to the selected broker's receptions (matches /map), so hop distance reflects
   // that broker's vantage rather than the global minimum across all gateways. Hops come from
   // the hourly rollup + raw tail (hopsAggregateSql, audit P3).
@@ -2392,6 +2439,16 @@ export async function getLinkComparison(): Promise<LinkComparison[]> {
   return out;
 }
 
+/**
+ * A position column, or NULL when its node's position is suppressed (`nodes.position_ignored`, the
+ * /admin per-node control). The map queries drop those rows outright; the reach surfaces below keep
+ * the node in their lists and tables, so they null the coordinate instead. `alias` is the `nodes`
+ * row the position belongs to.
+ */
+function unlessIgnored(alias: string, column: string): string {
+  return `IF(COALESCE(${alias}.position_ignored, 0) = 1, NULL, ${column})`;
+}
+
 /** One gateway that heard a packet, positioned for the packet reception map. */
 export interface PacketReachGateway { lat: number | null; lon: number | null; name: string | null; distance_km: number | null; avg_snr: number | null; count: number; direct: boolean }
 
@@ -2403,15 +2460,16 @@ export interface PacketReachGateway { lat: number | null; lon: number | null; na
  */
 export async function getPacketReach(packetId: number): Promise<{ sender: { lat: number | null; lon: number | null }; gateways: PacketReachGateway[] } | null> {
   const [pkt] = await query<{ from_node_id: number; first_seen_at: string; lat: number | null; lon: number | null }>(
-    `SELECT p.from_node_id, p.first_seen_at, np.latitude AS lat, np.longitude AS lon
+    `SELECT p.from_node_id, p.first_seen_at, ${unlessIgnored("sn", "np.latitude")} AS lat, ${unlessIgnored("sn", "np.longitude")} AS lon
      FROM packets p LEFT JOIN node_positions np ON np.node_id = p.from_node_id
+     LEFT JOIN nodes sn ON sn.node_id = p.from_node_id
      WHERE p.id = ? LIMIT 1`,
     [packetId],
   );
   if (!pkt) return null;
   const rows = await query<{ gateway_id: number; snr: number | null; direct: number; name: string | null; lat: number | null; lon: number | null }>(
     `SELECT r.gateway_id, MAX(r.rx_snr) AS snr, MAX(r.reception_class = 'rf_direct') AS direct,
-            gn.long_name AS name, gp.latitude AS lat, gp.longitude AS lon
+            gn.long_name AS name, ${unlessIgnored("gn", "gp.latitude")} AS lat, ${unlessIgnored("gn", "gp.longitude")} AS lon
      FROM receptions r
      LEFT JOIN gateways g ON g.gateway_id = r.gateway_id
      LEFT JOIN nodes gn ON gn.node_id = COALESCE(g.owner_node_id, r.gateway_id)
@@ -2419,7 +2477,7 @@ export async function getPacketReach(packetId: number): Promise<{ sender: { lat:
      WHERE r.packet_id = ? AND r.packet_first_seen_at = ?
        AND r.rx_time >= ? AND r.rx_time < (? + INTERVAL 1 DAY)
        AND r.reception_class IN ('rf_direct','rf_direct_low_conf','rf_relayed','unknown')
-     GROUP BY r.gateway_id, gn.long_name, gp.latitude, gp.longitude
+     GROUP BY r.gateway_id, gn.long_name, lat, lon
      LIMIT 300`,
     [packetId, pkt.first_seen_at, pkt.first_seen_at, pkt.first_seen_at],
   );
@@ -2441,7 +2499,8 @@ export async function getPacketReach(packetId: number): Promise<{ sender: { lat:
 export async function getNodeReach(nodeId: number, days = 7): Promise<NodeReach | null> {
   const d = clampLimit(days, 90, 7);
   const [node] = await query<{ node_id: number; long_name: string | null; short_name: string | null; role: string | null; first_seen_at: string | null; lat: number | null; lon: number | null; modem_preset: string | null }>(
-    `SELECT n.node_id, n.long_name, n.short_name, n.role, n.first_seen_at, n.modem_preset, p.latitude AS lat, p.longitude AS lon
+    `SELECT n.node_id, n.long_name, n.short_name, n.role, n.first_seen_at, n.modem_preset,
+            ${unlessIgnored("n", "p.latitude")} AS lat, ${unlessIgnored("n", "p.longitude")} AS lon
      FROM nodes n LEFT JOIN node_positions p ON p.node_id = n.node_id WHERE n.node_id = ?`,
     [nodeId],
   );
@@ -2455,7 +2514,8 @@ export async function getNodeReach(nodeId: number, days = 7): Promise<NodeReach 
             l.snr_sum  / NULLIF(l.direct_count + l.relayed_count + l.unknown_count, 0) AS avg_snr,
             l.rssi_sum / NULLIF(l.direct_count + l.relayed_count + l.unknown_count, 0) AS avg_rssi,
             l.last_direct_at AS last_at, COALESCE(g.owner_node_id, l.gateway_id) AS owner_node_id,
-            gn.long_name AS name, gn.short_name AS gshort, gp.latitude AS lat, gp.longitude AS lon
+            gn.long_name AS name, gn.short_name AS gshort,
+            ${unlessIgnored("gn", "gp.latitude")} AS lat, ${unlessIgnored("gn", "gp.longitude")} AS lon
      FROM gateway_node_link l
      JOIN gateways g ON g.gateway_id = l.gateway_id
      -- The gateway_id IS the gateway's node num, so resolve its identity/position from owner_node_id
@@ -2494,7 +2554,8 @@ export async function getNodeReach(nodeId: number, days = 7): Promise<NodeReach 
             l.snr_sum / NULLIF(l.direct_count + l.relayed_count + l.unknown_count, 0) AS avg_snr,
             l.rssi_sum / NULLIF(l.direct_count + l.relayed_count + l.unknown_count, 0) AS avg_rssi,
             l.last_relayed_at AS last_at, COALESCE(g.owner_node_id, l.gateway_id) AS owner_node_id,
-            gn.long_name AS name, gn.short_name AS gshort, gp.latitude AS lat, gp.longitude AS lon
+            gn.long_name AS name, gn.short_name AS gshort,
+            ${unlessIgnored("gn", "gp.latitude")} AS lat, ${unlessIgnored("gn", "gp.longitude")} AS lon
      FROM gateway_node_link l
      JOIN gateways g ON g.gateway_id = l.gateway_id
      LEFT JOIN nodes gn ON gn.node_id = COALESCE(g.owner_node_id, l.gateway_id)
@@ -2683,7 +2744,8 @@ export async function getFleetReach(myIds: number[], days = 7): Promise<FleetRea
   const ids = new Set<number>(uniqMine);
   for (const e of edgeMap.values()) ids.add(e.b);
   const meta = await query<{ node_id: number; long_name: string | null; short_name: string | null; role: string | null; modem_preset: string | null; lat: number | null; lon: number | null }>(
-    `SELECT n.node_id, n.long_name, n.short_name, n.role, n.modem_preset, p.latitude AS lat, p.longitude AS lon
+    `SELECT n.node_id, n.long_name, n.short_name, n.role, n.modem_preset,
+            ${unlessIgnored("n", "p.latitude")} AS lat, ${unlessIgnored("n", "p.longitude")} AS lon
      FROM nodes n LEFT JOIN node_positions p ON p.node_id = n.node_id WHERE n.node_id IN (${[...ids].join(",")})`);
   const mm = new Map(meta.map((m) => [m.node_id, m]));
   const mineSet = new Set(uniqMine);
@@ -2714,7 +2776,8 @@ export async function getFleetReach(myIds: number[], days = 7): Promise<FleetRea
   if (relAgg.size) {
     const rids = [...relAgg.keys()];
     const rmeta = await query<{ node_id: number; long_name: string | null; short_name: string | null; lat: number | null; lon: number | null }>(
-      `SELECT n.node_id, n.long_name, n.short_name, p.latitude AS lat, p.longitude AS lon
+      `SELECT n.node_id, n.long_name, n.short_name,
+              ${unlessIgnored("n", "p.latitude")} AS lat, ${unlessIgnored("n", "p.longitude")} AS lon
        FROM nodes n LEFT JOIN node_positions p ON p.node_id = n.node_id WHERE n.node_id IN (${rids.join(",")})`);
     const rmm = new Map(rmeta.map((m) => [m.node_id, m]));
     relayers = rids.map((id) => {
@@ -3132,7 +3195,8 @@ export async function getLosEndpoint(nodeId: number): Promise<LosEndpoint | null
   const rows = await query<LosEndpoint>(
     `SELECT n.node_id, COALESCE(n.long_name, n.short_name) AS name, p.latitude, p.longitude, n.rf_height_m
      FROM node_positions p JOIN nodes n ON n.node_id = p.node_id
-     WHERE n.node_id = ? AND p.latitude IS NOT NULL AND p.longitude IS NOT NULL LIMIT 1`,
+     WHERE n.node_id = ? AND p.latitude IS NOT NULL AND p.longitude IS NOT NULL
+       AND (n.position_ignored = 0 OR n.position_ignored IS NULL) LIMIT 1`,
     [nodeId],
   );
   return rows[0] ?? null;

@@ -112,6 +112,21 @@ test("the station node's credentials are never returned in a config snapshot", a
   assert.ok(!JSON.stringify(nv).includes("wifi-p@ss"));
 });
 
+test("the station node's private key is never returned in the security section", async () => {
+  // The firmware sends the whole SecurityConfig in the local want_config dump, private key included,
+  // and /api/v1/admin/node/config returns the decoded snapshot to the browser.
+  const priv = new Uint8Array(32).fill(7);
+  const pub = new Uint8Array(32).fill(9);
+  const sec = create(m.Config.Config_SecurityConfigSchema, { publicKey: pub, privateKey: priv });
+  const msg = await decodeConfig("security", sec);
+  const v = msg.values as Record<string, unknown>;
+  assert.equal(v.private_key, undefined);
+  assert.equal(v.privateKey, undefined);
+  assert.equal(v.has_private_key, true);
+  assert.ok(v.public_key, "the public key is not a secret and stays readable");
+  assert.ok(!JSON.stringify(v).includes(Buffer.from(priv).toString("base64")));
+});
+
 test("a one-field LoRa edit preserves every field HopWatch does not model", async () => {
   // The exact scenario: a node with a custom frequency, duty-cycle override, frequency offset and
   // ignore list, where the operator changes only the hop limit.

@@ -33,6 +33,9 @@ Node processes; the only channel between them is the database.
 - Map reports (`MAP_REPORT_APP`) supply node identity, role, hardware and **firmware version** on
   a purely passive install, plus a deliberately coarse self-reported position stored with its own
   `map_report` provenance so it never masquerades as a GPS fix.
+- **Position sanity:** a coordinate outside WGS84 range, or the `(0,0)` no-fix placeholder, is treated
+  as no position on every ingest path (Meshtastic position and map report, MeshCore adverts, CoreScope
+  peers). One stored out-of-range value would otherwise make the map library throw and blank `/map`.
 - Text messages carry reply threading and tapback reactions (`reply_to_packet_id`,
   `is_reaction`), so a reaction is not shown or re-broadcast as an ordinary message.
 - Channel decryption with configurable keys, including the default `AQ==` key. A key is tried only
@@ -175,7 +178,7 @@ Node processes; the only channel between them is the database.
   favorites repeaters/routers (protected from both this prune and the firmware's own eviction) and
   removes nodes not heard within `stale_days`, over the node admin API (not an RF transmit). A "Prune
   now" button (`POST /api/v1/admin/node/nodedb-prune`) runs it on demand.
-  The node's broker password and WiFi PSK are **never returned**: the snapshot reports only whether
+  The node's broker password, WiFi PSK and PKI private key are **never returned**: the snapshot reports only whether
   each is set, and a write omits an unchanged credential so the device keeps it without the value
   leaving the device.
   **Every** Config and ModuleConfig section is readable and writable, not just the four with
@@ -221,7 +224,9 @@ Node processes; the only channel between them is the database.
   layer toggle that hides nodes present only via their own MQTT uplink, and estimated-node
   overlay). The Map, Live map and Coverage heatmap also have a **hardware model** filter (e.g.
   only `STATION_G2` nodes; models listed alphabetically with per-model counts, plus "unknown model"). It is kept in the URL as
-  `?model=STATION_G2`, so a filtered view is a shareable link:
+  `?model=STATION_G2`, so a filtered view is a shareable link. The node snapshot behind the Map,
+  the Live map seed and the heard-by lists is cached in the web process for 30 seconds, and the
+  broker/channel filter lists for a minute; live pulses are not cached:
   - **Map:** node positions plus RF links, hop-colored rings (0 direct .. 7+). Controls include a
     max-age slider, a max-hops slider (show only nodes within N hops of a gateway, 0 = direct-heard
     only), and a "New" filter (show only nodes first seen in the last 24h / 48h / 7d); the New filter
@@ -238,8 +243,9 @@ Node processes; the only channel between them is the database.
     **Signal** colors each direct (zero-hop) reception by SNR and excludes mobile gateways (a receiver
     riding along with a node would paint a false trail); **Reach** adds relayed hits and colors each
     spot by the fewest hops it took to reach the network (the relayed SNR is the last hop, so it is
-    used only for reachability, never signal quality). Filterable by time window and channel. Samples
-    are captured passively on ingest and can be backfilled from history
+    used only for reachability, never signal quality). Filterable by time window and channel. The
+    aggregate is cached in the web process for 5 minutes, so a new sample can take that long to
+    appear. Samples are captured passively on ingest and can be backfilled from history
     (`scripts/backfill-coverage.ts`, including an optional MeshView packet DB).
   - **History** and **Replay:** time-windowed and replayable views of past topology/receptions.
   - **Graph:** force-directed node/link view laid out in **hop rings** (BFS depth from the gateway
@@ -359,8 +365,11 @@ off-by-default flags include feeding estimates into the coverage heatmap.
 - **Config backup & restore** (`/admin/settings` -> General): download the full configuration
   (UI overrides + brokers + channel keys + forwarding rules) as a JSON file, or restore it on a
   fresh install after a rebuild. Secrets are exported as ciphertext, so a restore needs the same
-  `HOPWATCH_MASTER_KEY`; it excludes operational data and login accounts. `GET`/`POST
-  /api/v1/admin/config-backup` (admin only; POST replaces the current configuration).
+  `HOPWATCH_MASTER_KEY`; it excludes operational data and login accounts. A restore always comes
+  back **disarmed** (TX, bridge, text feed and MeshCore announce/bridge off, dry-run on) so it never
+  starts transmitting on its own, and any plaintext secret in the file is encrypted before it is
+  stored. `GET`/`POST /api/v1/admin/config-backup` (admin only; POST replaces the current
+  configuration).
 - Admin UI at `/admin`: `/admin/settings` (brokers, channel keys, forwarding rules, users,
   notifications, position estimation, muted nodes, MeshCore subsystem, and other config),
   `/admin/roles` (RBAC), `/admin/mute` (mute list; display only, never transmits), and
@@ -535,6 +544,14 @@ all services (`scripts/linux-autoupdate.sh`; disable with
 systemctl status hopwatch-web
 journalctl -u hopwatch-ingest -f
 ```
+
+**Database tuning.** MariaDB's default 128M InnoDB buffer pool is far too small for HopWatch's
+working set, so the installer writes `/etc/mysql/mariadb.conf.d/60-hopwatch.cnf` (or
+`/etc/my.cnf.d/60-hopwatch.cnf`) if it does not exist: a buffer pool of a quarter of RAM (256M to
+2G), 64M in-memory temp tables, a 16M MyISAM key buffer, and a slow-query log at 1 s in
+`/var/log/mysql/mariadb-slow.log`. Everything but the buffer pool applies immediately; restart
+MariaDB once (`sudo systemctl restart mariadb`) for the pool. On an existing install, create the
+same file by hand and restart.
 
 Omit `--systemd` to just install/build without services, or `--create-db` if the database
 already exists. To update an existing deployment in place (pull, reinstall, migrate, rebuild,

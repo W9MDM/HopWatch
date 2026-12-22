@@ -153,6 +153,37 @@ SQL
     sed -i "/^    host: /a\\    socket_path: ${SOCKET}" config/hopwatch.yaml
     echo "  set database.mysql.socket_path=${SOCKET} in config/hopwatch.yaml"
   fi
+
+  # Server tuning drop-in. MariaDB ships a 128M InnoDB buffer pool; HopWatch's working set is
+  # gigabytes, so with the default nearly every read goes to disk (the reference install read
+  # 24.7 TB from disk in 41 days). Sized to a quarter of RAM, between 256M and 2G. Written only if
+  # absent, so an operator's own tuning is never overwritten. Everything except the buffer pool is
+  # applied live; the pool needs a MariaDB restart, which is left to the operator because the
+  # server may be shared with other applications.
+  TUNE_DIR=""
+  for d in /etc/mysql/mariadb.conf.d /etc/my.cnf.d; do [ -d "$d" ] && { TUNE_DIR="$d"; break; }; done
+  if [ -n "$TUNE_DIR" ] && [ ! -e "$TUNE_DIR/60-hopwatch.cnf" ]; then
+    MEM_MB="$(awk '/^MemTotal:/ { printf "%d", $2 / 1024 }' /proc/meminfo 2>/dev/null || echo 0)"
+    POOL_MB=$(( MEM_MB / 4 ))
+    [ "$POOL_MB" -lt 256 ] && POOL_MB=256
+    [ "$POOL_MB" -gt 2048 ] && POOL_MB=2048
+    $SUDO install -d -o mysql -g adm -m 2750 /var/log/mysql 2>/dev/null || $SUDO mkdir -p /var/log/mysql
+    $SUDO tee "$TUNE_DIR/60-hopwatch.cnf" >/dev/null <<CNF
+# HopWatch database tuning, written by scripts/linux-install.sh. Safe to edit; the installer never
+# overwrites this file once it exists.
+[mysqld]
+innodb_buffer_pool_size = ${POOL_MB}M
+key_buffer_size         = 16M
+tmp_table_size          = 64M
+max_heap_table_size     = 64M
+slow_query_log          = 1
+slow_query_log_file     = /var/log/mysql/mariadb-slow.log
+long_query_time         = 1
+CNF
+    admin -e "SET GLOBAL key_buffer_size=16*1024*1024; SET GLOBAL tmp_table_size=64*1024*1024; SET GLOBAL max_heap_table_size=64*1024*1024; SET GLOBAL slow_query_log_file='/var/log/mysql/mariadb-slow.log'; SET GLOBAL long_query_time=1; SET GLOBAL slow_query_log=1;" 2>/dev/null || true
+    echo "  wrote $TUNE_DIR/60-hopwatch.cnf (InnoDB buffer pool ${POOL_MB}M)"
+    echo "  restart MariaDB once to apply the buffer pool:  sudo systemctl restart mariadb"
+  fi
 fi
 
 # --- migrate ---

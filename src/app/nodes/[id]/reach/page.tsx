@@ -2,6 +2,8 @@ import Link from "next/link";
 import { moduleDenied } from "../../../../components/ModuleGate.tsx";
 import { getNodeReach } from "../../../../db/queries.ts";
 import { effectiveConfig } from "../../../../db/appsettings.ts";
+import { pageAccess } from "../../../../auth/rbac.ts";
+import { fuzzDecimalsFor, fuzzLatLon } from "../../../../lib/fuzz.ts";
 import { mapTiles } from "../../../../lib/maptiles.ts";
 import { fmtLocal } from "../../../../lib/format.ts";
 import { roleColor } from "../../../../lib/rx.ts";
@@ -62,6 +64,13 @@ export default async function NodeReachPage({ params }: { params: Promise<{ id: 
   let reach, zone = "UTC", tile;
   try {
     [reach, tile] = await Promise.all([getNodeReach(nodeId), mapTiles()]);
+    // Position privacy: this page is public by default (the nodes module), so round every
+    // coordinate the map receives the way /map does. Suppressed nodes are already nulled in SQL.
+    const dec = fuzzDecimalsFor(await effectiveConfig(), (await pageAccess()).admin);
+    if (reach && dec != null) {
+      const [node] = fuzzLatLon([reach.node], dec);
+      reach = { ...reach, node: node!, receivers: fuzzLatLon(reach.receivers, dec), relayers: fuzzLatLon(reach.relayers, dec) };
+    }
     zone = (await effectiveConfig()).server.local_timezone;
   } catch (e) {
     return <div className="card text-accent-strong">Failed to load reach: {(e as Error).message}</div>;

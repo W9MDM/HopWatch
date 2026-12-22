@@ -44,6 +44,10 @@ module by longest-prefix match. Current keys:
 `environment`, `ambience`, `replay`, `health`, `site-planner`, `scoreboard`, `flags`, `kiosk`,
 `api` (the OpenAPI doc), `admin`.
 
+A few pages need a second module because they show another module's data: `/nodes/{id}/packets` (a
+per-node packet log) needs `packets` as well as `nodes`; the MeshCore overlay on `/map` needs
+`meshcore` as well as `map`; `/mesh-core-maybe` needs `meshcore`; and `/my-reach` needs `owned`.
+
 ## Seeded roles
 
 | Role | Admin | can_tx | Modules |
@@ -81,10 +85,18 @@ forbids setting an anonymous or token-default role that is itself an admin role.
   top of the module gate. Every route under `owned/` calls `requestActor` and answers 401 without a
   session, including the read-only `owned/meta` and `owned/groups/{id}/members` pickers. A user's
   Discord handle is admin-only: `owned/meta` returns `discord_username: null` to non-admins.
-- **Owners can pin their own nodes.** `owned/pin?num_id=` (GET/POST/DELETE) sets the same location
-  pin as the admin `nodes/{id}/position-override` route, but only for a caller who can edit the
-  claimed record linked to that node (`canEditObservedNode`: admin, owner, owning-group member, or
-  an edit share). An unclaimed node can only be pinned by an admin. `set_by` records the username.
+- **Verified owners can pin their own nodes.** `owned/pin?num_id=` (GET/POST/DELETE) sets the same
+  location pin as the admin `nodes/{id}/position-override` route, but only for a caller who can edit
+  the claimed record linked to that node (owner, owning-group member, or an edit share) AND whose
+  ownership an admin has verified (`owned_node.owner_verified`, checked by `canPinObservedNode`).
+  Claiming takes no proof of control, and a pin moves the node on every public map and into distance
+  analytics, so a fresh claim cannot pin until an admin ticks **Owner verified** on the record in
+  `/owned-nodes`. A record an admin creates, edits or bulk-assigns is verified; a self-service claim
+  or create, a Discord handle match, a release, or an owner re-pointing the record at another node
+  leaves or makes it unverified. An unclaimed node can only be pinned by an admin. `set_by` records
+  the username.
+- **Discord sign-in links imported records by the unique Discord username only**, never the display
+  name (`global_name`), which anyone can set to a known owner's handle.
 - **Position privacy is enforced per surface, not per module.** `server.privacy.fuzz_positions` is
   applied by every page and route that emits coordinates (see `docs/config.md`); a static test,
   `test/positionprivacy.test.ts`, fails the build if a new one is added without it.

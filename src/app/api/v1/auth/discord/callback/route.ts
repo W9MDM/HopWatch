@@ -10,7 +10,9 @@ export const dynamic = "force-dynamic";
 
 const login = (origin: string, err: string) => NextResponse.redirect(new URL(`/admin/login?error=${err}`, origin));
 
-// Retroactively claim imported nodes whose free-text owner tag matches this Discord user.
+// Retroactively claim imported nodes whose free-text owner tag matches this Discord user. Only the
+// Discord username is matched: it is unique, whereas global_name (the display name) is free text
+// anyone can set to a known owner's handle to inherit their imported fleet.
 async function linkOwnership(username: string, handles: (string | undefined)[]): Promise<void> {
   try {
     const uid = await getUserIdByUsername(username);
@@ -71,7 +73,7 @@ export async function GET(req: NextRequest) {
       return clear(login(appOrigin, "admin_required"));
     }
     const r = await linkDiscord(state.user, profile.id, name);
-    if (r.ok) await linkOwnership(state.user, [profile.username, profile.global_name, name, state.user]);
+    if (r.ok) await linkOwnership(state.user, [profile.username]);
     return clear(NextResponse.redirect(new URL(r.ok ? "/profile?discord=linked" : `/profile?discord=${encodeURIComponent(r.error ?? "error")}`, appOrigin)));
   }
 
@@ -82,7 +84,7 @@ export async function GET(req: NextRequest) {
     user = await provisionDiscordUser(profile.id, name);
   }
   // Claim any imported nodes tagged with this user's Discord handle.
-  await linkOwnership(user.username, [profile.username, profile.global_name, name, user.username]);
+  await linkOwnership(user.username, [profile.username]);
   const ttlSec = cfg.server.auth.session_ttl_hours * 3600;
   const { value, maxAge } = signSession(user.username, user.role, ttlSec);
   const res = NextResponse.redirect(new URL("/", appOrigin));

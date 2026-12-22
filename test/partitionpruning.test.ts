@@ -70,3 +70,21 @@ test("the guard's pattern actually matches the anti-pattern (it is not vacuous)"
   assert.ok(!pattern.test("SELECT DATE_FORMAT(bucket_start,'%Y-%m-%d') AS bucket FROM node_rollup_hour"));
   assert.ok(!pattern.test("WHERE DATE(created_at) = ?"), "created_at is not a partitioning key");
 });
+
+test("membership EXISTS over packets/receptions always carries a constant partition-key bound", () => {
+  // The nodes-page broker/channel filter was written without the bound and re-introduced the D21
+  // cliff (4.1 s per anonymous request). Every node-membership or gateway-channel EXISTS must bound
+  // the partition key, or each candidate row probes every daily partition.
+  const files = ["src/db/queries.ts"];
+  for (const f of files) {
+    const src = readFileSync(f, "utf8");
+    for (const pat of ["FROM packets pk WHERE pk.from_node_id = n.node_id", "WHERE r.gateway_id = gw.gateway_id"]) {
+      let i = src.indexOf(pat);
+      while (i >= 0) {
+        const window = src.slice(i, i + 400);
+        assert.match(window, /(first_seen_at|rx_time) >= \(UTC_TIMESTAMP\(\) - INTERVAL/, `${f}: unbounded "${pat}"`);
+        i = src.indexOf(pat, i + 1);
+      }
+    }
+  }
+});

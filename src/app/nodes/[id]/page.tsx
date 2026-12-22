@@ -10,7 +10,7 @@ import { NodeAdminControls } from "../../../components/NodeAdminControls.tsx";
 import { NodePinControls } from "../../../components/NodePinControls.tsx";
 import { cookies } from "next/headers";
 import { verifySession, SESSION_COOKIE } from "../../../auth/session.ts";
-import { actorFor, canEditObservedNode } from "../../../db/ownednodes.ts";
+import { actorFor, canPinObservedNode } from "../../../db/ownednodes.ts";
 import { getPositionOverride } from "../../../db/positionoverride.ts";
 import { getHwModelOverride } from "../../../db/hwoverride.ts";
 import { hardwareModelNames } from "../../../meshtastic/decode.ts";
@@ -141,7 +141,7 @@ export default async function NodeDetail({ params }: { params: Promise<{ id: str
   let ownerCanPin = false;
   if (!isAdmin && access.modules.has("owned")) {
     const session = verifySession((await cookies()).get(SESSION_COOKIE)?.value);
-    if (session) ownerCanPin = await canEditObservedNode(await actorFor(session.sub, false), nodeId).catch(() => false);
+    if (session) ownerCanPin = await canPinObservedNode(await actorFor(session.sub, false), nodeId).catch(() => false);
   }
   const pin = isAdmin || ownerCanPin ? await getPositionOverride(nodeId).catch(() => null) : null;
   const zone = await tz();

@@ -6,6 +6,22 @@ export interface LatLon {
   lon: number;
 }
 
+/**
+ * True for a usable WGS84 position: both finite, latitude within [-90, 90], longitude within
+ * [-180, 180], and not the (0, 0) "no fix" placeholder firmware sends without GPS.
+ *
+ * Positions arrive from unauthenticated MQTT (a Meshtastic POSITION_APP or map report, a MeshCore
+ * advert, a CoreScope peer), and their integer encodings reach +/-214 or +/-2147 degrees. One stored
+ * out-of-range coordinate makes maplibre throw while building the map, taking /map down for every
+ * visitor, so every ingest path treats an implausible position as no position at all.
+ */
+export function isPlausibleLatLon(lat: unknown, lon: unknown): boolean {
+  return typeof lat === "number" && typeof lon === "number" &&
+    Number.isFinite(lat) && Number.isFinite(lon) &&
+    lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180 &&
+    !(lat === 0 && lon === 0);
+}
+
 const R_KM = 6371;
 const R_M = 6_371_000;
 const D2R = Math.PI / 180;

@@ -1,4 +1,5 @@
 import { query } from "../db/client.ts";
+import { toMysqlUtc } from "../lib/time.ts";
 import type { HopWatchConfig } from "../config/schema.ts";
 import { matchesPattern, fillTemplate, pickReplyTemplate, triggerAllowedOnChannel, looksLikeAutoAck } from "../lib/autoresponder.ts";
 import { formatNodeId } from "../meshtastic/types.ts";
@@ -83,10 +84,21 @@ export async function runAutoResponder(cfg: HopWatchConfig): Promise<number> {
      FROM text_message t JOIN packets p ON p.id = t.source_packet_id
      LEFT JOIN nodes n ON n.node_id = t.from_node_id
      WHERE (${recips.join(" OR ")}) AND t.from_node_id <> ? AND t.observed_at >= (UTC_TIMESTAMP() - INTERVAL 5 MINUTE)
+       AND NOT EXISTS (SELECT 1 FROM autoresponder_seen s WHERE s.text_message_id = t.id)
      ORDER BY t.id DESC LIMIT 50`,
     [...params, tx.from_node],
   );
   if (rows.length === 0) return 0;
+  // Each message is evaluated exactly once, whatever the outcome (replied, cooling down, or no
+  // trigger). The cooldown alone let a message whose gateway clock ran ahead stay in the 5-minute
+  // window past the cooldown and get answered again on RF. Marked up front so a failure mid-loop
+  // cannot cause a retry storm either.
+  const seenAt = toMysqlUtc(new Date());
+  await query(
+    `INSERT IGNORE INTO autoresponder_seen (text_message_id, seen_at) VALUES ${rows.map(() => "(?,?)").join(",")}`,
+    rows.flatMap((r) => [r.id, seenAt]),
+  );
+  await query(`DELETE FROM autoresponder_seen WHERE seen_at < (UTC_TIMESTAMP() - INTERVAL 1 DAY)`);
 
   const [cnt] = await query<{ c: number }>(
     `SELECT COUNT(DISTINCT from_node_id) c FROM receptions WHERE rx_time >= (UTC_TIMESTAMP() - INTERVAL 24 HOUR)`,
@@ -172,11 +184,19 @@ export async function runWelcome(cfg: HopWatchConfig): Promise<number> {
   const w = tx.auto_responder?.welcome;
   if (!tx.enabled || !tx.armed || tx.from_node <= 0 || !w?.enabled) return 0;
   if (await outboxBacklog() > 12) return 0; // don't pile welcomes on top of a draining backlog
+  // Nearly every tick has no newcomer at all; skip the receptions aggregate entirely then.
+  const [fresh] = await query<{ x: number }>(
+    `SELECT 1 x FROM nodes WHERE first_seen_at >= (UTC_TIMESTAMP() - INTERVAL 60 MINUTE) LIMIT 1`,
+  );
+  if (!fresh) return 0;
 
   const rows = await query<Newcomer>(
     `SELECT n.node_id, n.long_name, n.short_name, h.hops, h.rssi, h.snr, h.via,
             (SELECT pk.channel_id FROM packets pk
                WHERE pk.from_node_id = n.node_id AND pk.channel_id IS NOT NULL
+                 -- constant bound on the partition key: a node first seen in the last hour has no
+                 -- older packets, and without it every daily partition was probed per newcomer
+                 AND pk.first_seen_at >= (UTC_TIMESTAMP() - INTERVAL 1 DAY)
                ORDER BY pk.id DESC LIMIT 1) AS channel
      FROM nodes n
      JOIN (

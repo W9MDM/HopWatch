@@ -2,6 +2,7 @@ import mqtt, { type MqttClient } from "mqtt";
 import type { HopWatchConfig } from "../config/schema.ts";
 import { query } from "../db/client.ts";
 import { toMysqlUtc } from "../lib/time.ts";
+import { isPlausibleLatLon } from "../lib/geo.ts";
 import { parseMeshcorePacket } from "../meshcore/parse.ts";
 import { identityPubkeyHex } from "../meshcore/identity.ts";
 
@@ -78,7 +79,7 @@ async function upsertFromAdvert(advert: ReturnType<typeof parseMeshcorePacket>["
   // v0.3.2). The announce publisher already keeps its own audit in mc_announce_log; we do not need
   // a redundant mc_node row for the HopWatch ingest.
   if (selfPubkey && advert.pubkey === selfPubkey) { selfEchoes++; return; }
-  const hasPos = advert.has_lat_lon && typeof advert.lat === "number" && typeof advert.lon === "number";
+  const hasPos = advert.has_lat_lon && isPlausibleLatLon(advert.lat, advert.lon);
   await query(
     `INSERT INTO mc_node
        (pubkey, name, role, lat, lon, position_source, first_seen, last_heard, source, source_id,

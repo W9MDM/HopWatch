@@ -68,7 +68,7 @@ export default async function AdminSettingsPage() {
   let userRoles: { key: string; label: string; admin: boolean }[] = [];
   let meshcoreConfig = {
     enabled: false,
-    corescope: { enabled: false, url: "http://127.0.0.1:3200", poll_seconds: 30 },
+    corescope: { enabled: false, url: "http://127.0.0.1:3200", poll_seconds: 30, sources: [] as { id: string; name: string; url: string; enabled: boolean }[] },
     ingest: { enabled: false, broker_url: "mqtt://127.0.0.1:1883", topic_filter: "meshcore/#" },
     announce: {
       enabled: false, armed: false, dry_run: true,
@@ -194,6 +194,10 @@ export default async function AdminSettingsPage() {
         enabled: Boolean((eff as any).meshcore?.corescope?.enabled),
         url: String((eff as any).meshcore?.corescope?.url ?? meshcoreConfig.corescope.url),
         poll_seconds: Number((eff as any).meshcore?.corescope?.poll_seconds ?? meshcoreConfig.corescope.poll_seconds),
+        // The editor saves the whole list and saveOverrides replaces arrays wholesale, so it MUST be
+        // seeded with the stored sources. Without them the tab showed "No sources configured" and
+        // adding one silently deleted every federated source (chimesh, okimesh) on save.
+        sources: eff.meshcore.corescope.sources.map((s) => ({ id: s.id, name: s.name, url: s.url, enabled: s.enabled })),
       },
       ingest: {
         enabled: Boolean((eff as any).meshcore?.ingest?.enabled),

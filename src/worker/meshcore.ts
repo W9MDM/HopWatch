@@ -1,5 +1,6 @@
 import { query } from "../db/client.ts";
 import { toMysqlUtc } from "../lib/time.ts";
+import { isPlausibleLatLon } from "../lib/geo.ts";
 import type { HopWatchConfig } from "../config/schema.ts";
 
 // Phase 1b MeshCore ingest: pull the node set from one or more CoreScope instances over REST and
@@ -82,7 +83,7 @@ async function pullOne(src: CoreScopeSource): Promise<number> {
     const firstSeen = tsOrNow(node.first_seen);
     const lastHeard = tsOrNow(node.last_heard || node.last_seen);
     const region = node.region_placement?.regions?.[0] || null;
-    const hasPos = typeof node.lat === "number" && typeof node.lon === "number";
+    const hasPos = isPlausibleLatLon(node.lat, node.lon);
     await query(
       `INSERT INTO mc_node
          (pubkey, name, role, lat, lon, position_source, first_seen, last_heard, source, source_id,

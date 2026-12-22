@@ -25,7 +25,16 @@ const COORD_QUERIES = [
   "getNodeBiography",
   "nodePositionTrack",
   "getLivemapData",
+  // The reach family, the resilience cluster map, and the MeshCore overlay shipped exact pairs to
+  // anonymous viewers until v0.3.35; listing them keeps a new caller from regressing.
+  "getNodeReach",
+  "getPacketReach",
+  "getFleetReach",
+  "positionsFor",
 ];
+
+// src/lib is scanned too: the Discord bot posts node coordinates to a public channel from there.
+const SCAN_DIRS = [join("src", "app"), join("src", "lib")];
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const e of readdirSync(dir)) {
@@ -45,9 +54,9 @@ function stripComments(src: string): string {
   return src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 }
 
-test("every src/app surface that reads coordinates also applies the fuzz policy", () => {
+test("every src/app and src/lib surface that reads coordinates also applies the fuzz policy", () => {
   const offenders: string[] = [];
-  for (const file of walk(join("src", "app"))) {
+  for (const file of SCAN_DIRS.flatMap((d) => walk(d))) {
     const src = stripComments(readFileSync(file, "utf8"));
     const used = COORD_QUERIES.filter((q) => new RegExp(`\\b${q}\\s*\\(`).test(src));
     if (used.length === 0) continue;
@@ -70,7 +79,32 @@ test("the guard actually sees the coordinate queries (it is not vacuous)", () =>
     const src = stripComments(readFileSync(file, "utf8"));
     for (const q of COORD_QUERIES) if (new RegExp(`\\b${q}\\s*\\(`).test(src)) hits.add(q);
   }
-  for (const q of ["getMapAt", "getReplayData", "getCoverage", "getNode", "nodePositionTrack"]) {
+  for (const q of ["getMapAt", "getReplayData", "getCoverage", "getNode", "nodePositionTrack", "getNodeReach", "getPacketReach", "getFleetReach", "positionsFor"]) {
     assert.ok(hits.has(q), `${q} is no longer found in src/app: the guard's query list is stale`);
   }
+});
+
+test("the reach queries null the coordinates of a node whose position is suppressed", () => {
+  // The map queries drop position_ignored rows in SQL; the reach family keeps the node in its tables,
+  // so each coordinate it selects must go through unlessIgnored (or filter the row out).
+  const q = readFileSync(join("src", "db", "queries.ts"), "utf8");
+  for (const fn of ["getPacketReach", "getNodeReach", "getFleetReach"]) {
+    const start = q.indexOf(`export async function ${fn}(`);
+    assert.ok(start >= 0, `${fn} not found`);
+    const body = q.slice(start, q.indexOf("\nexport ", start + 10));
+    const raw = body.match(/\b(?:g?p|np)\.(?:latitude|longitude) AS (?:lat|lon)\b/g) ?? [];
+    assert.deepEqual(raw, [], `${fn} selects a raw position column without unlessIgnored`);
+    assert.match(body, /unlessIgnored\(/);
+  }
+  const los = q.slice(q.indexOf("export async function getLosEndpoint("));
+  assert.match(los.slice(0, 600), /position_ignored = 0/);
+  const res = readFileSync(join("src", "db", "resilience.ts"), "utf8");
+  assert.match(res.slice(res.indexOf("export async function positionsFor(")), /position_ignored = 0/);
+});
+
+test("the Discord /node reply honours position suppression and the fuzz grid", () => {
+  const bot = readFileSync(join("src", "lib", "discordbot.ts"), "utf8");
+  const fn = bot.slice(bot.indexOf("async function cmdNode("));
+  assert.match(fn.slice(0, 1500), /fuzzDecimalsFor\(cfg, false\)/);
+  assert.match(fn.slice(0, 1500), /stripNodePosition/);
 });

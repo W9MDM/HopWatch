@@ -4,6 +4,7 @@ import { toMysqlUtc, dedupBucket, dedupLookupRange } from "../lib/time.ts";
 import { classifyReception } from "../meshtastic/classify.ts";
 import { recordTraceroute } from "../db/topology.ts";
 import type { NormalizedEnvelope } from "../meshtastic/types.ts";
+import { isPlausibleLatLon } from "../lib/geo.ts";
 
 export interface IngestMeta {
   brokerId: string;
@@ -231,8 +232,7 @@ export async function applyEnvelope(conn: PoolConnection, env: NormalizedEnvelop
     const covPos = p.decoded?.parsed;
     if (
       (cls.class === "rf_direct" || cls.class === "rf_relayed") && covPos?.kind === "position" &&
-      Number.isFinite(covPos.latitude) && Number.isFinite(covPos.longitude) &&
-      !(covPos.latitude === 0 && covPos.longitude === 0)
+      isPlausibleLatLon(covPos.latitude, covPos.longitude)
     ) {
       const hops = cls.class === "rf_direct"
         ? 0
@@ -463,6 +463,8 @@ async function writeDecoded(
   const ts = toMysqlUtc(at);
   switch (parsed.kind) {
     case "position": {
+      // An out-of-range (or 0,0 no-fix) position is no position: storing it breaks every map.
+      if (!isPlausibleLatLon(parsed.latitude, parsed.longitude)) break;
       await conn.execute(
         `INSERT INTO node_position_events (node_id, latitude, longitude, altitude_m, observed_at, source_packet_id)
          VALUES (?,?,?,?,?,?)`,
@@ -534,7 +536,7 @@ async function writeDecoded(
       // bits), so it is recorded with its own provenance and must never masquerade as a GPS fix.
       // COALESCE on precision_bits/altitude means a coarse map report cannot erase a finer value
       // already learned from a real POSITION_APP packet.
-      if (parsed.latitude !== null && parsed.longitude !== null) {
+      if (isPlausibleLatLon(parsed.latitude, parsed.longitude)) {
         await conn.execute(
           `INSERT INTO node_positions (node_id, latitude, longitude, altitude_m, precision_bits, source, last_updated_at)
              VALUES (?,?,?,?,?,'map_report',?)

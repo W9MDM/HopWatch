@@ -24,14 +24,14 @@ export async function POST(req: NextRequest) {
   if (!b) return NextResponse.json({ error: "invalid body" }, { status: 400 });
 
   const fromNode = num(b.from_node, 0, 0, 0xffffffff);
-  // Cannot arm without a transmit identity.
-  if (b.armed && fromNode <= 0) return NextResponse.json({ error: "set tx.from_node before arming" }, { status: 400 });
 
   const maxHop = num(b.max_hop_limit, 3, 0, 7);
   const patch = {
     tx: {
       enabled: !!b.enabled,
-      armed: !!b.armed,
+      // tx.armed is deliberately NOT written here. Arming and disarming go only through
+      // /api/v1/admin/tx/arm and /disarm, so saving this settings form (possibly from a page
+      // loaded before a disarm) can never re-arm transmit as a side effect.
       dry_run: b.dry_run === undefined ? true : !!b.dry_run,
       transport: b.transport === "node" ? "node" : "mqtt",
       broker_id: String(b.broker_id ?? "").slice(0, 64),

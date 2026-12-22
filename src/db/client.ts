@@ -43,6 +43,19 @@ export function getPool(): mysql.Pool {
         }
       : undefined,
   });
+  // Match the connection collation to the database default, which is what every migration's tables
+  // were created with. mysql2 defaults to utf8mb4_unicode_ci, MariaDB tables are utf8mb4_general_ci,
+  // and any expression built from a bound parameter (e.g. CONCAT(?, ':', n.node_id)) carries the
+  // connection collation. Comparing that to a column then defeats index use and semi-join
+  // materialization: the auto-welcome dedup read ~4M rows every 10 s tick because of exactly this
+  // (1.2 s, versus 0.1 s with matching collations). Queried from the server, not hardcoded, so a
+  // MySQL 8 install (default utf8mb4_0900_ai_ci) matches its own tables too.
+  pool.on("connection", (conn) => {
+    (conn as unknown as { query: (sql: string, cb: (err: Error | null) => void) => void })
+      .query("SET collation_connection = @@collation_database", (err) => {
+        if (err) console.error(`[db] could not align connection collation: ${err.message}`);
+      });
+  });
   return pool;
 }
 

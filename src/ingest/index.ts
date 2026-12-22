@@ -5,7 +5,7 @@
 //   4. hot-reload connectors when the admin edits settings in the UI
 //   5. track per-topic decode health + per-broker connection health
 import { loadConfig } from "../config/load.ts";
-import { effectiveConfig } from "../db/appsettings.ts";
+import { effectiveConfig, encryptPlaintextSecrets } from "../db/appsettings.ts";
 import { ensurePartitions } from "../db/partitions.ts";
 import { getPool, closePool } from "../db/client.ts";
 import { runMigrations } from "../db/migrate.ts";
@@ -42,6 +42,11 @@ async function main(): Promise<void> {
   await runMigrations();
   installRestartWatcher("ingest");
   await seedIngestConfig(cfg); // first run copies config brokers/keys into the DB
+  // Encrypt any secret an older seed or restore left in plaintext (Rule 6). Best-effort.
+  try {
+    const n = await encryptPlaintextSecrets();
+    if (n > 0) console.log(`[ingest] encrypted ${n} plaintext secret value(s) at rest`);
+  } catch (e) { console.error(`[ingest] plaintext secret sweep failed: ${(e as Error).message}`); }
 
   // Pre-create the write-target partitions here too, not only in the worker: if the worker is down
   // longer than precreate_ahead_days while ingest keeps writing, new rows would pile into pmax and

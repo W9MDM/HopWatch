@@ -83,6 +83,10 @@ between RF and MQTT like a Meshtastic gateway, gated by `bridge.enabled` + `brid
 The patcher runs in the worker: it only patches messages stranded on one transport after the hold,
 never patches HopWatch's own TX node (loop guard), and marks each message handled once.
 
+It patches **channel broadcasts only**. A direct message (DM) is never patched in either direction:
+re-originating it would post someone's private conversation publicly on the channel. Forwarding and
+the text feed exclude DMs for the same reason.
+
 ### Requirements, and what shows up when they are not met
 
 Every patch attempt is recorded in `bridge_log`, visible on `/bridge` and in the admin diagnostics
@@ -108,7 +112,11 @@ RF to MQTT needs all of:
   that broker, not to `tx.broker_id`.
 
 MQTT to RF needs a station node (`node.host`) and the TX subsystem `enabled` + `armed`, since it is a
-real transmission through `tx_outbox`. It also requires the station node to actually have a channel
+real transmission through `tx_outbox`. It only considers copies heard on **`bridge.local_broker_id`**:
+text that arrived only through a peer observatory or the public firehose is from somewhere else and
+is never aired on your RF, so with no local broker set nothing is re-originated. When 12 or more
+sends are already waiting in the outbox, further patches are dropped (logged `not bridged`) rather
+than queued to air minutes late. It also requires the station node to actually have a channel
 of that name: transmitting a message from an unknown channel on the node's primary channel instead
 would put it on the wrong channel, so the outbox row fails rather than doing that.
 

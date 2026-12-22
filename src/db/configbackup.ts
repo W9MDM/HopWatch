@@ -1,6 +1,8 @@
 import { query, getPool } from "./client.ts";
 import { bumpRev } from "./settings.ts";
 import { toMysqlUtc } from "../lib/time.ts";
+import { encryptSecret } from "../lib/secrets.ts";
+import { disarmDoc, encryptSecretPaths } from "./appsettings.ts";
 
 // Config backup/restore: serialize the admin-configured settings so an operator can save them and
 // re-apply them on a fresh install or after a rebuild. Covers the UI-editable overrides plus the
@@ -35,6 +37,14 @@ export async function exportConfig(appVersion: string, exportedAtIso: string): P
   };
 }
 
+/** Forwarding targets as a stored JSON array with every plaintext entry encrypted. */
+function encryptTargets(v: unknown): string {
+  let arr: unknown = v;
+  if (typeof v === "string") { try { arr = JSON.parse(v); } catch { arr = []; } }
+  const list = Array.isArray(arr) ? arr : [];
+  return JSON.stringify(list.map((t) => (typeof t === "string" && t !== "" ? encryptSecret(t) : t)));
+}
+
 export interface ImportResult { overrides: boolean; brokers: number; channel_keys: number; forward_rules: number }
 
 // mysql2 returns JSON columns already parsed; stringify for re-insert, pass through if already text.
@@ -46,6 +56,12 @@ function jsonCol(v: unknown): string {
  * Replace the current configuration with a backup. Destructive: brokers, channel keys and forward
  * rules are cleared and re-inserted, and config_overrides is replaced wholesale (not merged). Runs
  * in a transaction, then bumps the settings revision so ingest/worker hot-reload.
+ *
+ * Two things are NOT restored as-is:
+ *   - Every arm switch comes back OFF and every dry-run ON (disarmDoc). A backup taken while armed
+ *     would otherwise start transmitting here on the next worker tick; an admin re-arms deliberately.
+ *   - Any secret in the file that is plaintext (a hand-edited or third-party backup) is encrypted
+ *     before it is stored, the same as a save through /admin would (Rule 6).
  */
 export async function importConfig(b: ConfigBackup): Promise<ImportResult> {
   if (!b || typeof b !== "object" || !b.hopwatch_backup || typeof b.hopwatch_backup.version !== "number") {
@@ -60,7 +76,7 @@ export async function importConfig(b: ConfigBackup): Promise<ImportResult> {
     await conn.execute(
       `INSERT INTO app_setting (skey, sval, updated_at) VALUES ('config_overrides',?,?)
        ON DUPLICATE KEY UPDATE sval=VALUES(sval), updated_at=VALUES(updated_at)`,
-      [JSON.stringify(b.config_overrides ?? {}), now()],
+      [JSON.stringify(disarmDoc(encryptSecretPaths(structuredClone((b.config_overrides ?? {}) as Record<string, unknown>)))), now()],
     );
 
     await conn.execute(`DELETE FROM mqtt_broker`);
@@ -69,21 +85,21 @@ export async function importConfig(b: ConfigBackup): Promise<ImportResult> {
         `INSERT INTO mqtt_broker (id, enabled, host, port, username, password, client_id, tls_enabled, tls_insecure, qos, topics, root_topic, log_file, updated_at)
          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         [String(r.id), r.enabled ? 1 : 0, String(r.host ?? ""), Number(r.port) || 1883, String(r.username ?? ""),
-         String(r.password ?? ""), String(r.client_id ?? ""), r.tls_enabled ? 1 : 0, r.tls_insecure ? 1 : 0,
+         encryptSecret(String(r.password ?? "")), String(r.client_id ?? ""), r.tls_enabled ? 1 : 0, r.tls_insecure ? 1 : 0,
          Number(r.qos) || 0, jsonCol(r.topics), String(r.root_topic ?? ""), String(r.log_file ?? ""), now()],
       );
     }
 
     await conn.execute(`DELETE FROM channel_key`);
     for (const k of b.channel_keys ?? []) {
-      await conn.execute(`INSERT INTO channel_key (name, key_b64, updated_at) VALUES (?,?,?)`, [String(k.name), String(k.key_b64 ?? ""), now()]);
+      await conn.execute(`INSERT INTO channel_key (name, key_b64, updated_at) VALUES (?,?,?)`, [String(k.name), encryptSecret(String(k.key_b64 ?? "")), now()]);
     }
 
     await conn.execute(`DELETE FROM forward_rule`);
     for (const f of b.forward_rules ?? []) {
       await conn.execute(
         `INSERT INTO forward_rule (id, enabled, events, channels, targets, updated_at) VALUES (?,?,?,?,?,?)`,
-        [String(f.id), f.enabled ? 1 : 0, jsonCol(f.events), jsonCol(f.channels), jsonCol(f.targets), now()],
+        [String(f.id), f.enabled ? 1 : 0, jsonCol(f.events), jsonCol(f.channels), encryptTargets(f.targets), now()],
       );
     }
 

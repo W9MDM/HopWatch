@@ -2,6 +2,7 @@ import type { HopWatchConfig } from "../config/schema.ts";
 import { query } from "../db/client.ts";
 import { getNode, getNodeReach, getFleetReach } from "../db/queries.ts";
 import { reachNumIdsForUser } from "../db/ownednodes.ts";
+import { fuzzDecimalsFor, fuzzNodeCoords, stripNodePosition } from "./fuzz.ts";
 
 // Discord slash-command bot logic, kept out of the route so it is unit-testable and the route stays a
 // thin verify-then-dispatch shell. Replies are Discord interaction responses (type 4 = message).
@@ -64,7 +65,7 @@ export async function handleInteraction(i: DiscordInteraction, cfg: HopWatchConf
   const discordUserId = i.member?.user?.id ?? i.user?.id ?? null;
   try {
     if (name === "reach") return await cmdReach(optOf(i, "node"), baseUrl);
-    if (name === "node") return await cmdNode(optOf(i, "query"), baseUrl);
+    if (name === "node") return await cmdNode(optOf(i, "query"), baseUrl, cfg);
     if (name === "myreach") return await cmdMyReach(discordUserId, baseUrl);
     if (name === "status") return await cmdStatus();
     if (name === "claim") return await cmdClaim(optOf(i, "node"), baseUrl);
@@ -100,14 +101,20 @@ async function cmdReach(q: string, baseUrl: string): Promise<BotResponse> {
   });
 }
 
-async function cmdNode(q: string, baseUrl: string): Promise<BotResponse> {
+async function cmdNode(q: string, baseUrl: string, cfg: HopWatchConfig): Promise<BotResponse> {
   const id = await resolveNodeId(q);
   if (id == null) return note(`No node matches "${q}". Try a name, a !hex id, or the node number.`);
-  const n = await getNode(id);
-  if (!n) return note(`No node ${hexId(id)} on record yet.`);
+  const raw = await getNode(id);
+  if (!raw) return note(`No node ${hexId(id)} on record yet.`);
+  // The reply is posted to a channel anyone in the server can read, and the bot can be installed
+  // in any server, so it is an anonymous surface: honour the operator's per-node position
+  // suppression and round to the public fuzz grid, exactly as the public map does.
+  const dec = fuzzDecimalsFor(cfg, false);
+  const n = fuzzNodeCoords(raw.position_ignored ? stripNodePosition(raw) : raw, dec);
+  const places = dec == null ? 4 : Math.min(4, dec);
   const pos = n.latitude != null && n.longitude != null
-    ? `${n.latitude.toFixed(4)}, ${n.longitude.toFixed(4)}`
-    : n.est_latitude != null && n.est_longitude != null ? `~${n.est_latitude.toFixed(4)}, ${n.est_longitude.toFixed(4)} (estimated)` : "unknown";
+    ? `${n.latitude.toFixed(places)}, ${n.longitude.toFixed(places)}`
+    : n.est_latitude != null && n.est_longitude != null ? `~${n.est_latitude.toFixed(places)}, ${n.est_longitude.toFixed(places)} (estimated)` : raw.position_ignored ? "withheld" : "unknown";
   const kind = n.is_gateway ? "gateway" : n.is_relay ? "relay" : "node";
   const fields = [
     { name: "Role", value: `${n.role ?? "?"} (${kind})`, inline: true },

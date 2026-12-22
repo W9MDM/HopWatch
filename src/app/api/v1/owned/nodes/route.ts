@@ -37,6 +37,7 @@ export async function POST(req: NextRequest) {
     }
   }
   const ownerLabel = await ownerLabelFor(b);
-  const id = await createOwnedNode(b, ownerLabel);
+  // An admin-created record is admin-verified unless the admin unticked it; a self-service one is not.
+  const id = await createOwnedNode(b, ownerLabel, actor.isAdmin && b.owner_verified !== false);
   return NextResponse.json({ ok: true, id });
 }

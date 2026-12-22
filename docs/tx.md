@@ -22,6 +22,13 @@ off only when you have confirmed the encoded traffic looks right.
 restart. Queued rows stay queued and resume when re-armed. Confirmation reconciliation keeps
 running while disarmed, so acks of already-sent traffic still land.
 
+A config restore (`/api/v1/admin/config-backup`) always lands disarmed with dry-run on, whatever the
+backup file says, so restoring a backup taken while armed never transmits until an admin re-arms.
+
+Arm state changes only through the arm toggle (`POST /api/v1/admin/tx/arm` and `/disarm`). Saving
+the TX settings form never writes `tx.armed`, so a form left open from before a disarm cannot
+re-arm transmit when someone clicks Save.
+
 ## Transports
 
 `tx.transport` selects how packets leave HopWatch:
@@ -158,7 +165,8 @@ These require TX enabled + armed + dry-run off (they must actually send):
   transport the node was last heard on (RF via the station node, else the broker it arrived on) and
   obeys every TX rail and the audit log. Off by default. Template vars: `{short} {name} {count} {msg}`.
   Replies to DMs (`respond_to_dm`) and/or channel broadcasts (`respond_to_channel`), rate-paced by
-  a per node+trigger `cooldown_s`. Each `pattern` is a case-insensitive regex matched ANYWHERE in
+  a per node+trigger `cooldown_s`. Each incoming message is evaluated exactly once (recorded in
+  `autoresponder_seen`), so a message is never answered twice. Each `pattern` is a case-insensitive regex matched ANYWHERE in
   the message (`\btest\b` fires on "this is a test"; `^test$` only on exactly "test"). Reply
   templates support `{name} {short} {id} {rssi} {snr} {hops} {via}` (RF or MQTT) `{msg} {count}
   {time}` (e.g. `pong to {short}: {rssi} dBm / {snr} dB, {hops} hop(s) via {via}`).

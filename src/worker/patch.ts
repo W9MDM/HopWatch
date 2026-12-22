@@ -4,7 +4,7 @@ import { getChannelKeys, getRuntimeBrokers } from "../db/settings.ts";
 import { effectiveTopicRoot } from "../meshtastic/topic.ts";
 import { formatNodeId } from "../meshtastic/types.ts";
 import { encodeTx } from "../meshtastic/encode.ts";
-import { enqueueTx } from "../db/tx.ts";
+import { enqueueTx, outboxBacklog } from "../db/tx.ts";
 import { getPool } from "../db/client.ts";
 import { mqttFor } from "./tx.ts";
 import type { TxTransport } from "../tx/transport.ts";
@@ -14,8 +14,12 @@ interface Candidate {
   id: number; from_node_id: number; short_name: string | null; long_name: string | null;
   channel_id: string | null; channel_index: number | null; body: string; source_packet_id: number;
   mesh_packet_id: number | null; ok_to_mqtt: number | null; is_reaction: number | null;
-  on_rf: number; on_mqtt: number;
+  on_rf: number; on_mqtt: number; on_local_mqtt: number;
 }
+
+/** Stop re-originating MQTT text onto RF while this many sends are already waiting. A patch that
+ * airs minutes late is worse than one that never airs, so the excess is dropped, not queued. */
+const PATCH_BACKLOG_MAX = 12;
 
 /**
  * RF<->MQTT message patcher. Makes HopWatch a cross-transport bridge like a Meshtastic gateway,
@@ -25,6 +29,14 @@ interface Candidate {
  *   - RF-only text  -> faithful MQTT uplink (original sender preserved, re-encrypted). Not a TX.
  *   - MQTT-only text -> re-originated onto RF as HopWatch's own node via the armed tx_outbox.
  * Never patches our own TX node (loop guard), and marks every candidate handled exactly once.
+ *
+ * Only channel broadcasts are patched. A directed message (DM, to_node_id set) is someone's private
+ * conversation: re-originating it as `toNode: null` would post it publicly on the channel, so DMs
+ * are excluded in the candidate query, the same as forwarding and the text feed.
+ *
+ * MQTT->RF only considers copies heard on the LOCAL broker (bridge.local_broker_id). HopWatch also
+ * ingests peer observatories and the public firehose; text from another region must never be aired
+ * on our RF just because it showed up on some broker we subscribe to.
  */
 export async function runMessagePatch(cfg: HopWatchConfig, transports: { mqtt: TxTransport; node: TxTransport }): Promise<number> {
   const b = cfg.bridge as unknown as {
@@ -45,21 +57,26 @@ export async function runMessagePatch(cfg: HopWatchConfig, transports: { mqtt: T
             COALESCE(tm.channel_id, p.channel_id) AS channel_id, tm.channel_index, tm.body, tm.source_packet_id,
             p.mesh_packet_id, p.ok_to_mqtt, tm.is_reaction,
             EXISTS(SELECT 1 FROM receptions r WHERE r.packet_id=tm.source_packet_id AND r.transport='rf')   AS on_rf,
-            EXISTS(SELECT 1 FROM receptions r WHERE r.packet_id=tm.source_packet_id AND r.transport='mqtt') AS on_mqtt
+            EXISTS(SELECT 1 FROM receptions r WHERE r.packet_id=tm.source_packet_id AND r.transport='mqtt') AS on_mqtt,
+            EXISTS(SELECT 1 FROM receptions r WHERE r.packet_id=tm.source_packet_id AND r.transport='mqtt'
+                     AND r.source_broker_id = ?) AS on_local_mqtt
      FROM text_message tm
      LEFT JOIN nodes n ON n.node_id = tm.from_node_id
      LEFT JOIN packets p ON p.id = tm.source_packet_id
      WHERE tm.bridged_at IS NULL AND tm.source_packet_id IS NOT NULL
+       AND tm.to_node_id IS NULL
        AND tm.observed_at <= (UTC_TIMESTAMP() - INTERVAL ? SECOND)
        AND tm.observed_at >= (UTC_TIMESTAMP() - INTERVAL 15 MINUTE)
        AND tm.from_node_id <> ?
      ORDER BY tm.id ASC LIMIT 100`,
-    [hold, ourNode],
+    [b.local_broker_id || "", hold, ourNode],
   );
   if (rows.length === 0) return 0;
 
   const keys = new Map((await getChannelKeys()).map((k) => [k.name, k.key]));
   let patched = 0;
+  // Read the backlog once and count our own enqueues on top, instead of a COUNT per candidate.
+  let backlog = b.mqtt_to_rf ? await outboxBacklog() : 0;
 
   for (const row of rows) {
     const chan = row.channel_id ?? "";
@@ -68,9 +85,9 @@ export async function runMessagePatch(cfg: HopWatchConfig, transports: { mqtt: T
     if (row.is_reaction) { await mark(row.id); continue; }
     // Channel allowlist (empty = all decodable text channels).
     if (b.channels.length > 0 && !b.channels.includes(chan)) { await mark(row.id); continue; }
-    const onRf = !!row.on_rf, onMqtt = !!row.on_mqtt;
+    const onRf = !!row.on_rf, onMqtt = !!row.on_mqtt, onLocalMqtt = !!row.on_local_mqtt;
     try {
-      if (onMqtt && !onRf && b.mqtt_to_rf) {
+      if (onLocalMqtt && !onRf && b.mqtt_to_rf) {
         // MQTT-only: re-originate onto RF as our node. tx_outbox applies arm + rails + audit.
         //
         // The outbox row is pinned to the node transport, so without a station node there is no way
@@ -84,6 +101,10 @@ export async function runMessagePatch(cfg: HopWatchConfig, transports: { mqtt: T
           await skip(row, "TX is disabled or disarmed, so nothing can be re-originated onto RF");
           continue;
         }
+        if (backlog >= PATCH_BACKLOG_MAX) {
+          await skip(row, `TX outbox backlog is ${backlog}, dropping instead of airing late`);
+          continue;
+        }
         const who = row.short_name || row.long_name || formatNodeId(row.from_node_id);
         await enqueueTx({
           createdBy: "bridge:mqtt-to-rf", transport: "node", kind: "text",
@@ -92,6 +113,7 @@ export async function runMessagePatch(cfg: HopWatchConfig, transports: { mqtt: T
           hopLimit: cfg.tx.default_hop_limit, wantAck: false,
         });
         await logPatch("mqtt_to_rf", "", row, chan, "tx_outbox");
+        backlog++;
         patched++;
       } else if (onRf && !onMqtt && b.rf_to_mqtt) {
         // RF-only: faithful gateway uplink to the local broker (original sender + re-encrypt).
@@ -156,7 +178,7 @@ export async function runMessagePatch(cfg: HopWatchConfig, transports: { mqtt: T
         await logPatch("rf_to_mqtt", b.local_broker_id, row, chan, enc.topic);
         patched++;
       }
-      // Heard on both (or nothing to do): already carried across; just mark handled.
+      // Heard on both, or only on a non-local broker (nothing to do): just mark handled.
     } catch (e) {
       console.error(`[patch] message ${row.id} failed: ${(e as Error).message}`);
     }

@@ -6,7 +6,7 @@ import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { formatNodeId } from "../meshtastic/types.ts";
 import { buildNodeElement, DARK_TILES, DARK_ATTRIB, estColor, NODE_TYPES, matchesNodeType, matchesModel, modelOptions, readModelParam, writeModelParam, storedStepIndex } from "../lib/mapicons.ts";
-import { circlePolygon } from "../lib/geo.ts";
+import { circlePolygon, isPlausibleLatLon } from "../lib/geo.ts";
 import { MapLegend } from "./MapLegend.tsx";
 import { MapLayersPanel, AGE_STEPS, withinAge, ageStepForMinutes, NEW_STEPS, isNewWithin, HOP_STEPS, withinHops } from "./MapLayersPanel.tsx";
 import { cn } from "../lib/cn.ts";
@@ -215,7 +215,8 @@ export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClai
     const maxMin = AGE_STEPS[ageIdx]!.min;
     const newHours = NEW_STEPS[newIdx]!.hours;
     const maxHops = HOP_STEPS[hopIdx]!.max;
-    const aged = nodes.filter((n) => withinAge(n.last_seen_at, maxMin) && isNewWithin(n.first_seen_at, newHours) && withinHops(n.hops, maxHops) && matchesNodeType(n.role, !!n.is_gateway, nodeType) && matchesModel(n.hw_model, model));
+    // A row with an impossible coordinate would make maplibre throw and blank the whole map.
+    const aged = nodes.filter((n) => isPlausibleLatLon(n.latitude, n.longitude) && withinAge(n.last_seen_at, maxMin) && isNewWithin(n.first_seen_at, newHours) && withinHops(n.hops, maxHops) && matchesNodeType(n.role, !!n.is_gateway, nodeType) && matchesModel(n.hw_model, model));
     // RF-only applies to real-position nodes; estimated ones have their own toggle and are
     // RF-derived by construction (estimation uses direct RF receptions).
     const real = aged.filter((n) => n.position_source !== "estimated" && (!rfOnly || n.hops != null));
@@ -355,7 +356,7 @@ export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClai
         const mcFill = "rgba(249,115,22,0.7)"; // same hue, 70% opacity, so dense clusters do not blob
         const mcSize = 18;
         for (const m of meshcoreNodes) {
-          if (typeof m.lat !== "number" || typeof m.lon !== "number") continue;
+          if (!isPlausibleLatLon(m.lat, m.lon)) continue;
           const sid = (m.source_id || "local").toString();
           if (mcSourceOff[sid]) continue;
           const c: [number, number] = [m.lon, m.lat];

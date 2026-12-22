@@ -1,4 +1,5 @@
 import { mapTiles } from "../../lib/maptiles.ts";
+import { moduleDenied } from "../../components/ModuleGate.tsx";
 import { effectiveConfig } from "../../db/appsettings.ts";
 import { query } from "../../db/client.ts";
 import { MeshCoreMaybeMap, type BackboneLink } from "../../components/MeshCoreMaybeMap.tsx";
@@ -19,6 +20,7 @@ const FALLBACK_COVERAGE: CoverageParams = {
 };
 
 export default async function MeshCoreMaybePage() {
+  const __denied = await moduleDenied("meshcore"); if (__denied) return __denied;
   const tile = await mapTiles();
 
   let coverageParams = FALLBACK_COVERAGE;

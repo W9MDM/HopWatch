@@ -6,6 +6,8 @@ import { mapTiles } from "../../../lib/maptiles.ts";
 import { ClusterMap, type ClusterPoint, type ClusterLegend } from "../../../components/ClusterMap.tsx";
 import { clusterColor } from "../../../lib/clustercolors.ts";
 import { effectiveConfig } from "../../../db/appsettings.ts";
+import { pageAccess } from "../../../auth/rbac.ts";
+import { fuzzDecimalsFor, fuzzLatLon } from "../../../lib/fuzz.ts";
 import { fmtLocal } from "../../../lib/format.ts";
 import { formatNodeId } from "../../../meshtastic/types.ts";
 import { cn } from "../../../lib/cn.ts";
@@ -96,6 +98,9 @@ export default async function ResiliencePage() {
         const p = pos.get(id);
         return p ? [{ node_id: id, lat: p.lat, lon: p.lon, cluster: i, name: names.get(id) ?? null }] : [];
       }));
+      // Public fuzz grid for non-admins, as on /map (suppressed nodes are excluded in positionsFor).
+      const dec = fuzzDecimalsFor(await effectiveConfig(), (await pageAccess()).admin);
+      if (dec != null) points = fuzzLatLon(points, dec) as ClusterPoint[];
     } catch { /* the cluster map is optional; tables below still render */ }
   }
   const clusterName = (id: number) => { const i = idx.get(id); return i == null ? `#${id}` : legend[i]!.label; };

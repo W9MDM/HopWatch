@@ -817,8 +817,13 @@ export type FromRadioMsg =
  * was already gated behind an explicit includePsk flag for exactly this reason. Nothing needs these
  * values back: a config write is a read-modify-write on the section the node itself reported, so an
  * unchanged credential is preserved on the device without ever leaving it.
+ *
+ * The security section's `private_key` is the station node's Curve25519 key. The firmware includes
+ * it in the local want_config dump, and HopWatch uses this node as the authorized admin of owned
+ * nodes, so the key decrypts its PKI DMs and signs admin commands to every node that trusts it.
+ * It is redacted like any other credential (public_key and admin_key are public, and stay).
  */
-const REDACTED_CONFIG_KEYS = new Set(["password", "wifiPsk", "wifi_psk"]);
+const REDACTED_CONFIG_KEYS = new Set(["password", "wifiPsk", "wifi_psk", "privateKey", "private_key"]);
 
 /**
  * Project a config/module-config section into snake_case values, using the protobuf schema's own

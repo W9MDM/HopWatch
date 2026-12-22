@@ -10,7 +10,7 @@ interface OwnedNode {
   owner: string | null; owner_type: "user" | "group"; owner_user_id: number | null; owner_group_id: number | null;
   model: string | null; elevation: string | null; frequency: string; mqtt_topic: string | null;
   mqtt_connected: number; online: number; role: string; lat: number | null; lng: number | null;
-  planned_site: number; created_at: string; owner_label: string | null; open_issues: number;
+  planned_site: number; created_at: string; owner_label: string | null; open_issues: number; owner_verified: number;
   observed_name: string | null; observed_last_seen: string | null; can_edit: boolean;
 }
 interface UserOpt { id: number; username: string; discord_username: string | null }
@@ -33,7 +33,7 @@ function fmtDate(s: string | null): string {
   return s.replace("T", " ").slice(0, 16).replace(/\.\d+$/, "");
 }
 
-const EMPTY = { name: "", node_id: "", role: "Client", model: "", elevation: "", frequency: "915 MHz", mqtt_topic: "", lat: "", lng: "", mqtt_connected: false, online: false, planned_site: false, owner_type: "user" as "user" | "group", owner_user_id: "", owner_group_id: "" };
+const EMPTY = { name: "", node_id: "", role: "Client", model: "", elevation: "", frequency: "915 MHz", mqtt_topic: "", lat: "", lng: "", mqtt_connected: false, online: false, planned_site: false, owner_type: "user" as "user" | "group", owner_user_id: "", owner_group_id: "", owner_verified: true };
 
 export function OwnedNodesManager({ tile }: { tile: { url: string; attribution: string; darkUrl?: string; darkAttribution?: string } }) {
   const [nodes, setNodes] = useState<OwnedNode[]>([]);
@@ -74,6 +74,8 @@ export function OwnedNodesManager({ tile }: { tile: { url: string; attribution: 
       owner_type: form.owner_type,
       owner_user_id: form.owner_type === "user" && form.owner_user_id ? Number(form.owner_user_id) : null,
       owner_group_id: form.owner_type === "group" && form.owner_group_id ? Number(form.owner_group_id) : null,
+      // Admin-only on the server; sent always, ignored for non-admins.
+      owner_verified: form.owner_verified,
     };
     const res = form.id ? await send(`/api/v1/owned/nodes/${form.id}`, "PATCH", body) : await send("/api/v1/owned/nodes", "POST", body);
     if (!res.ok) { setError(res.error!); return; }
@@ -94,6 +96,7 @@ export function OwnedNodesManager({ tile }: { tile: { url: string; attribution: 
     frequency: n.frequency, mqtt_topic: n.mqtt_topic ?? "", lat: n.lat == null ? "" : String(n.lat), lng: n.lng == null ? "" : String(n.lng),
     mqtt_connected: !!n.mqtt_connected, online: !!n.online, planned_site: !!n.planned_site,
     owner_type: n.owner_type, owner_user_id: n.owner_user_id ? String(n.owner_user_id) : "", owner_group_id: n.owner_group_id ? String(n.owner_group_id) : "",
+    owner_verified: !!n.owner_verified,
   } : { ...EMPTY });
 
   const roleOpts = [...new Set(nodes.map((n) => n.role).filter(Boolean))].sort();
@@ -318,6 +321,10 @@ function NodeEditor({ form, setForm, users, groups, actor, onSave, onCancel }: {
                 </select>
               </label>
             )}
+            <label className="col-span-2 flex items-center gap-2 text-[13px] text-ink">
+              <input type="checkbox" checked={form.owner_verified} onChange={(e) => set("owner_verified", e.target.checked)} />
+              Owner verified (lets the owner set the node&apos;s location pin; a self-service claim starts unverified)
+            </label>
           </div>
         ) : !form.id ? (
           <p className="border-t border-line pt-3 text-[12px] text-ink-faint">This node will be owned by you ({actor?.username}). An admin can reassign ownership.</p>

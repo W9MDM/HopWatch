@@ -33,6 +33,15 @@ export function fuzzDecimalsFor(
   return cfg.server.privacy.fuzz_decimals;
 }
 
+/**
+ * Round `lat`/`lon` on rows of the short-key shape the reach, cluster and MeshCore surfaces use.
+ * `decimals` null leaves them exact.
+ */
+export function fuzzLatLon<T extends { lat?: number | null; lon?: number | null }>(rows: T[], decimals: number | null): T[] {
+  if (decimals == null) return rows;
+  return rows.map((r) => ({ ...r, lat: round(r.lat, decimals), lon: round(r.lon, decimals) }));
+}
+
 /** Round one coordinate. `decimals` null leaves it exact. */
 export function roundCoord(v: number | null | undefined, decimals: number | null): number | null {
   return decimals == null ? (v ?? null) : round(v, decimals);

@@ -53,7 +53,10 @@ export async function positionsFor(ids: number[]): Promise<Map<number, { lat: nu
   const uniq = [...new Set(ids)].slice(0, 5000);
   if (!uniq.length) return out;
   const rows = await query<{ node_id: number; latitude: number; longitude: number }>(
-    `SELECT node_id, latitude, longitude FROM node_positions WHERE node_id IN (${uniq.map(() => "?").join(",")})`,
+    `SELECT p.node_id, p.latitude, p.longitude FROM node_positions p
+       JOIN nodes n ON n.node_id = p.node_id
+      WHERE p.node_id IN (${uniq.map(() => "?").join(",")})
+        AND (n.position_ignored = 0 OR n.position_ignored IS NULL)`,
     uniq,
   );
   for (const r of rows) {

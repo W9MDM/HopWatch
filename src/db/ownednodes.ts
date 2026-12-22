@@ -25,6 +25,8 @@ export interface OwnedNode {
   lng: number | null;
   planned_site: number;
   created_at: string;
+  /** 1 once an admin has verified the owner (migration 0077); gates the owner location pin. */
+  owner_verified: number;
   // enrichment
   owner_label?: string | null;
   open_issues?: number;
@@ -71,7 +73,7 @@ async function userGroupIds(userId: number): Promise<number[]> {
 
 const NODE_COLS = `n.id, n.name, n.node_id, n.num_id, n.owner, n.owner_type, n.owner_user_id, n.owner_group_id,
   n.model, n.elevation, n.frequency, n.mqtt_topic, n.mqtt_connected, n.online, n.role, n.lat, n.lng,
-  n.planned_site, n.created_at`;
+  n.planned_site, n.created_at, n.owner_verified`;
 
 /** Full registry, enriched with owner label, open-issue count, and observed-node join. */
 export async function listOwnedNodes(): Promise<OwnedNode[]> {
@@ -209,7 +211,7 @@ export async function editableNodeIds(actor: Actor | null): Promise<Set<number>>
   return new Set(rows.map((r) => Number(r.id)));
 }
 
-function numFromNodeId(nodeId: string | null): number | null {
+export function numFromNodeId(nodeId: string | null): number | null {
   if (!nodeId) return null;
   const hex = nodeId.replace(/^!/, "").trim();
   if (!/^[0-9a-fA-F]{1,8}$/.test(hex)) return null;
@@ -232,40 +234,49 @@ export interface OwnedNodeInput {
   lat?: number | null;
   lng?: number | null;
   planned_site?: boolean;
+  /** Admin-only: the owner is verified (allows the owner location pin). Ignored for non-admins. */
+  owner_verified?: boolean;
 }
 
-export async function createOwnedNode(input: OwnedNodeInput, ownerLabel: string | null): Promise<number> {
+/**
+ * `verified` is the admin-verified-owner flag (owner_verified). Only an admin action may pass true:
+ * an admin creating or editing a record has vouched for its owner; a self-service create or claim
+ * has not.
+ */
+export async function createOwnedNode(input: OwnedNodeInput, ownerLabel: string | null, verified = false): Promise<number> {
   const nodeId = input.node_id?.trim() || null;
   const isGroup = input.owner_type === "group";
   const r = await query<never>(
     `INSERT INTO owned_node
        (name, node_id, num_id, owner, owner_type, owner_user_id, owner_group_id, model, elevation,
-        frequency, mqtt_topic, mqtt_connected, online, role, lat, lng, planned_site, created_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        frequency, mqtt_topic, mqtt_connected, online, role, lat, lng, planned_site, created_at, owner_verified)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     [
       input.name, nodeId, numFromNodeId(nodeId), ownerLabel, isGroup ? "group" : "user",
       isGroup ? null : input.owner_user_id ?? null, isGroup ? input.owner_group_id ?? null : null,
       input.model ?? null, input.elevation ?? null, input.frequency || "915 MHz", input.mqtt_topic ?? null,
       input.mqtt_connected ? 1 : 0, input.online ? 1 : 0, input.role || "Client",
       input.lat ?? null, input.lng ?? null, input.planned_site ? 1 : 0, toMysqlUtc(new Date()),
+      verified ? 1 : 0,
     ],
   );
   return (r as unknown as { insertId: number }).insertId;
 }
 
-export async function updateOwnedNode(id: number, input: OwnedNodeInput, ownerLabel: string | null): Promise<void> {
+export async function updateOwnedNode(id: number, input: OwnedNodeInput, ownerLabel: string | null, verified: boolean): Promise<void> {
   const nodeId = input.node_id?.trim() || null;
   const isGroup = input.owner_type === "group";
   await query(
     `UPDATE owned_node SET name=?, node_id=?, num_id=?, owner=?, owner_type=?, owner_user_id=?, owner_group_id=?,
-       model=?, elevation=?, frequency=?, mqtt_topic=?, mqtt_connected=?, online=?, role=?, lat=?, lng=?, planned_site=?
+       model=?, elevation=?, frequency=?, mqtt_topic=?, mqtt_connected=?, online=?, role=?, lat=?, lng=?, planned_site=?,
+       owner_verified=?
      WHERE id=?`,
     [
       input.name, nodeId, numFromNodeId(nodeId), ownerLabel, isGroup ? "group" : "user",
       isGroup ? null : input.owner_user_id ?? null, isGroup ? input.owner_group_id ?? null : null,
       input.model ?? null, input.elevation ?? null, input.frequency || "915 MHz", input.mqtt_topic ?? null,
       input.mqtt_connected ? 1 : 0, input.online ? 1 : 0, input.role || "Client",
-      input.lat ?? null, input.lng ?? null, input.planned_site ? 1 : 0, id,
+      input.lat ?? null, input.lng ?? null, input.planned_site ? 1 : 0, verified ? 1 : 0, id,
     ],
   );
 }
@@ -302,7 +313,7 @@ export async function bulkAssign(opts: { ownerUserId?: number; ownerGroupId?: nu
   const ownedIds = [...new Set((opts.ownedIds ?? []).filter((x) => Number.isInteger(x) && x > 0))];
   if (ownedIds.length) {
     await query(
-      `UPDATE owned_node SET owner_user_id=?, owner_group_id=?, owner_type=?, owner=? WHERE id IN (${ownedIds.map(() => "?").join(",")})`,
+      `UPDATE owned_node SET owner_user_id=?, owner_group_id=?, owner_type=?, owner=?, owner_verified=1 WHERE id IN (${ownedIds.map(() => "?").join(",")})`,
       [uid, gid, ownerType, label, ...ownedIds]);
     reassigned += ownedIds.length;
   }
@@ -313,12 +324,12 @@ export async function bulkAssign(opts: { ownerUserId?: number; ownerGroupId?: nu
     const hex = "!" + num.toString(16).padStart(8, "0");
     const existing = await query<{ id: number }>(`SELECT id FROM owned_node WHERE num_id=? LIMIT 1`, [num]);
     if (existing[0]) {
-      await query(`UPDATE owned_node SET owner_user_id=?, owner_group_id=?, owner_type=?, owner=? WHERE id=?`, [uid, gid, ownerType, label, existing[0].id]);
+      await query(`UPDATE owned_node SET owner_user_id=?, owner_group_id=?, owner_type=?, owner=?, owner_verified=1 WHERE id=?`, [uid, gid, ownerType, label, existing[0].id]);
       reassigned += 1;
     } else {
       await query(
-        `INSERT INTO owned_node (name, node_id, num_id, owner, owner_type, owner_user_id, owner_group_id, model, elevation, frequency, mqtt_topic, mqtt_connected, online, role, lat, lng, planned_site, created_at)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        `INSERT INTO owned_node (name, node_id, num_id, owner, owner_type, owner_user_id, owner_group_id, model, elevation, frequency, mqtt_topic, mqtt_connected, online, role, lat, lng, planned_site, created_at, owner_verified)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)`,
         [n.name.slice(0, 120), hex, num, label, ownerType, uid, gid, null, null, "915 MHz", null, 0, 0, "Client", null, null, 0, toMysqlUtc(new Date())]);
       created += 1;
     }
@@ -383,12 +394,14 @@ export async function claimNode(actor: Actor, numId: number, defaults: { name?: 
     return { status: "taken", owner_label: st.owner_label };
   }
   if (st.owned_node_id) {
-    await query(`UPDATE owned_node SET owner_type='user', owner_user_id=?, owner_group_id=NULL, owner=? WHERE id=?`, [actor.id, actor.username, st.owned_node_id]);
+    await query(`UPDATE owned_node SET owner_type='user', owner_user_id=?, owner_group_id=NULL, owner=?, owner_verified=? WHERE id=?`,
+      [actor.id, actor.username, actor.isAdmin ? 1 : 0, st.owned_node_id]);
     return { status: "claimed", owned_node_id: st.owned_node_id, owner_label: actor.username };
   }
   const id = await createOwnedNode(
     { name: defaults.name || nodeIdStrFromNum(numId), node_id: nodeIdStrFromNum(numId), owner_type: "user", owner_user_id: actor.id, role: defaults.role || "Client", lat: defaults.lat ?? null, lng: defaults.lng ?? null },
     actor.username,
+    actor.isAdmin,
   );
   return { status: "claimed", owned_node_id: id, owner_label: actor.username };
 }
@@ -405,7 +418,7 @@ export async function assignOwnershipByHandle(userId: number, handles: (string |
   if (norm.length === 0) return 0;
   const placeholders = norm.map(() => "?").join(",");
   const r = await query<never>(
-    `UPDATE owned_node SET owner_user_id=?, owner_type='user'
+    `UPDATE owned_node SET owner_user_id=?, owner_type='user', owner_verified=0
      WHERE owner_user_id IS NULL AND owner_group_id IS NULL AND LOWER(TRIM(owner)) IN (${placeholders})`,
     [userId, ...norm],
   );
@@ -413,16 +426,18 @@ export async function assignOwnershipByHandle(userId: number, handles: (string |
 }
 
 /**
- * True if the actor may edit the claimed record for an OBSERVED node (by numeric id): an admin, or
- * whoever canEditNode allows on the owned_node linked by num_id (owner, owning-group member, edit
- * share). Gates owner-set location pins. An unclaimed node is editable by admins only.
+ * True if the actor may set the location pin of an OBSERVED node: an admin, or an editor of its
+ * claimed record whose ownership an admin has verified (owned_node.owner_verified). A claim needs no
+ * proof of control, and a pin moves the node on every public map and into distance analytics, so an
+ * unverified claim must not be enough.
  */
-export async function canEditObservedNode(actor: Actor | null, numId: number): Promise<boolean> {
+export async function canPinObservedNode(actor: Actor | null, numId: number): Promise<boolean> {
   if (!actor) return false;
   if (actor.isAdmin) return true;
-  const rows = await query<{ id: number }>(`SELECT id FROM owned_node WHERE num_id=? LIMIT 1`, [numId >>> 0]);
-  const id = rows[0]?.id;
-  return id != null && (await canEditNode(actor, Number(id)));
+  const rows = await query<{ id: number; owner_verified: number }>(
+    `SELECT id, owner_verified FROM owned_node WHERE num_id=? ORDER BY id LIMIT 1`, [numId >>> 0]);
+  const r = rows[0];
+  return !!r && Number(r.owner_verified) === 1 && (await canEditNode(actor, Number(r.id)));
 }
 
 /** Release ownership (owner or admin). Keeps the record and its issues/maintenance. */
@@ -430,7 +445,7 @@ export async function releaseNode(actor: Actor, numId: number): Promise<boolean>
   const st = await getClaimStatus(numId, actor);
   if (!st.owned_node_id) return false;
   if (!actor.isAdmin && !st.mine) return false;
-  await query(`UPDATE owned_node SET owner_user_id=NULL, owner=NULL WHERE id=?`, [st.owned_node_id]);
+  await query(`UPDATE owned_node SET owner_user_id=NULL, owner=NULL, owner_verified=0 WHERE id=?`, [st.owned_node_id]);
   return true;
 }
 

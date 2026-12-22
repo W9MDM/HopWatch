@@ -9,7 +9,7 @@ import { cookies } from "next/headers";
 import { verifySession, SESSION_COOKIE } from "../../auth/session.ts";
 import { pageAccess } from "../../auth/rbac.ts";
 import { currentUserPrefs, resolveDefault } from "../../auth/prefs.ts";
-import { fuzzPositions, fuzzDecimalsFor } from "../../lib/fuzz.ts";
+import { fuzzPositions, fuzzDecimalsFor, fuzzLatLon } from "../../lib/fuzz.ts";
 import { MapIntroBanner } from "../../components/MapIntroBanner.tsx";
 import { mapTiles } from "../../lib/maptiles.ts";
 
@@ -85,17 +85,20 @@ export default async function MapPage({ searchParams }: { searchParams: Promise<
   try {
     const cfg = await effectiveConfig();
     const mc = (cfg as unknown as { meshcore?: { enabled?: boolean } }).meshcore;
-    if (mc?.enabled) {
+    // The overlay is MeshCore data, so it rides the meshcore module like /api/v1/mc/nodes does,
+    // not just the map module, and gets the same fuzz grid as the Meshtastic nodes.
+    const acc = await pageAccess();
+    if (mc?.enabled && (acc.admin || acc.modules.has("meshcore"))) {
       const rows = await query<{ pubkey: string; name: string | null; role: string | null; lat: number | null; lon: number | null; last_heard: string | null; source_id: string }>(
         `SELECT pubkey, name, role, lat, lon, last_heard, source_id FROM mc_node
           WHERE lat IS NOT NULL AND lon IS NOT NULL
           ORDER BY last_heard DESC LIMIT 2000`,
       );
-      meshcoreNodes = rows.map((r) => ({
+      meshcoreNodes = fuzzLatLon(rows.map((r) => ({
         pubkey: r.pubkey, name: r.name, role: r.role,
         lat: Number(r.lat), lon: Number(r.lon), last_heard: r.last_heard,
         source_id: r.source_id,
-      }));
+      })), fuzz);
     }
   } catch { /* meshcore layer simply not rendered if the table is absent */ }
 

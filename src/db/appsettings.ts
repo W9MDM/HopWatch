@@ -29,6 +29,33 @@ const SECRET_PATHS = [
 
 type Doc = Record<string, unknown>;
 
+/**
+ * Every runtime arm switch (Rule 2) and the dry-run flag that sits beside it. A config RESTORE
+ * forces these safe: a backup taken while armed would otherwise start transmitting on the target
+ * install the moment the worker hot-reloads, with no admin having armed anything there.
+ */
+const ARM_FALSE_PATHS = ["tx.armed", "bridge.armed", "feed.armed", "meshcore.announce.armed", "meshcore.bridge.armed"];
+const DRY_RUN_TRUE_PATHS = ["tx.dry_run", "meshcore.announce.dry_run"];
+
+/** Encrypt every plaintext value at SECRET_PATHS in place (already-encrypted values pass through). */
+export function encryptSecretPaths(doc: Doc): Doc {
+  for (const p of SECRET_PATHS) {
+    const v = getPath(doc, p);
+    if (typeof v === "string" && v !== "" && !isEncrypted(v)) setPath(doc, p, encryptSecret(v));
+    else if (Array.isArray(v)) {
+      setPath(doc, p, v.map((x) => (typeof x === "string" && x !== "" && !isEncrypted(x) ? encryptSecret(x) : x)));
+    }
+  }
+  return doc;
+}
+
+/** Force every arm switch off and every dry-run on, in place. See ARM_FALSE_PATHS. */
+export function disarmDoc(doc: Doc): Doc {
+  for (const p of ARM_FALSE_PATHS) setPath(doc, p, false);
+  for (const p of DRY_RUN_TRUE_PATHS) setPath(doc, p, true);
+  return doc;
+}
+
 export async function getOverridesRaw(): Promise<Doc> {
   const rows = await query<{ sval: string | null }>(`SELECT sval FROM app_setting WHERE skey=?`, [OVERRIDES_KEY]);
   if (!rows[0]?.sval) return {};
@@ -48,20 +75,52 @@ export async function effectiveConfig(): Promise<HopWatchConfig> {
 
 /** Merge a partial patch into the stored overrides, encrypting any secret fields. */
 export async function saveOverrides(patch: Doc): Promise<void> {
-  const merged = deepMerge(await getOverridesRaw(), patch);
-  for (const p of SECRET_PATHS) {
-    const v = getPath(merged, p);
-    if (typeof v === "string" && v !== "" && !isEncrypted(v)) setPath(merged, p, encryptSecret(v));
-    else if (Array.isArray(v)) {
-      setPath(merged, p, v.map((x) => (typeof x === "string" && x !== "" && !isEncrypted(x) ? encryptSecret(x) : x)));
-    }
-  }
+  const merged = encryptSecretPaths(deepMerge(await getOverridesRaw(), patch));
   await query(
     `INSERT INTO app_setting (skey, sval, updated_at) VALUES (?,?,?)
      ON DUPLICATE KEY UPDATE sval=VALUES(sval), updated_at=VALUES(updated_at)`,
     [OVERRIDES_KEY, JSON.stringify(merged), toMysqlUtc(new Date())],
   );
   await bumpRev();
+}
+
+/**
+ * Encrypt any secret still stored in plaintext: the override SECRET_PATHS, broker passwords, channel
+ * keys and forwarding targets. Older first-run seeds and config restores wrote these verbatim, and
+ * decryptSecret passes legacy plaintext through, so nothing else would ever notice or fix them.
+ * Idempotent and cheap (a handful of rows); ingest runs it at startup. Returns how many were fixed.
+ */
+export async function encryptPlaintextSecrets(): Promise<number> {
+  let fixed = 0;
+  const raw = await getOverridesRaw();
+  const before = JSON.stringify(raw);
+  const after = JSON.stringify(encryptSecretPaths(raw));
+  if (after !== before) {
+    await query(`UPDATE app_setting SET sval=?, updated_at=? WHERE skey=?`, [after, toMysqlUtc(new Date()), OVERRIDES_KEY]);
+    fixed++;
+  }
+  for (const r of await query<{ id: string; password: string | null }>(`SELECT id, password FROM mqtt_broker`)) {
+    if (r.password && !isEncrypted(r.password)) {
+      await query(`UPDATE mqtt_broker SET password=? WHERE id=?`, [encryptSecret(r.password), r.id]);
+      fixed++;
+    }
+  }
+  for (const r of await query<{ name: string; key_b64: string | null }>(`SELECT name, key_b64 FROM channel_key`)) {
+    if (r.key_b64 && !isEncrypted(r.key_b64)) {
+      await query(`UPDATE channel_key SET key_b64=? WHERE name=?`, [encryptSecret(r.key_b64), r.name]);
+      fixed++;
+    }
+  }
+  for (const r of await query<{ id: string; targets: string | null }>(`SELECT id, targets FROM forward_rule`)) {
+    let targets: unknown[] = [];
+    try { targets = JSON.parse(r.targets ?? "[]") as unknown[]; } catch { continue; }
+    if (!targets.some((t) => typeof t === "string" && t !== "" && !isEncrypted(t))) continue;
+    const enc = targets.map((t) => (typeof t === "string" && t !== "" ? encryptSecret(t) : t));
+    await query(`UPDATE forward_rule SET targets=? WHERE id=?`, [JSON.stringify(enc), r.id]);
+    fixed++;
+  }
+  if (fixed > 0) await bumpRev();
+  return fixed;
 }
 
 /** Whether a secret path currently has a value set (without revealing it). */

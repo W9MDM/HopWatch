@@ -19,6 +19,9 @@ const PAGE = 100;
 
 export default async function NodePacketsPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SP> }) {
   const __denied = await moduleDenied("nodes"); if (__denied) return __denied;
+  // A per-node packet log is the packet browser filtered to one sender (including who it DMs), so it
+  // needs the packets module as well, not only nodes.
+  const __deniedPk = await moduleDenied("packets"); if (__deniedPk) return __deniedPk;
   const { id } = await params;
   const nodeId = Number(id);
   const sp = await searchParams;

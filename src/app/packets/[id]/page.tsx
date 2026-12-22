@@ -7,6 +7,9 @@ import { portName } from "../../../meshtastic/portnum.ts";
 import { formatNodeId } from "../../../meshtastic/types.ts";
 import { receptionClassMeta } from "../../../lib/rx.ts";
 import { effectiveConfig } from "../../../db/appsettings.ts";
+import { pageAccess } from "../../../auth/rbac.ts";
+import { query } from "../../../db/client.ts";
+import { fuzzDecimalsFor, fuzzLatLon, roundCoord } from "../../../lib/fuzz.ts";
 import { cn } from "../../../lib/cn.ts";
 import { DbError } from "../../../components/DbError.tsx";
 import { moduleDenied } from "../../../components/ModuleGate.tsx";
@@ -102,6 +105,23 @@ export default async function PacketDetailPage({ params }: { params: Promise<{ i
   if (!detail) return <div className="card text-ink-mute">Unknown packet {id}.</div>;
   const zone = await tz();
   const p = detail.packet;
+
+  // Position privacy for non-admins: the reception map gets the public fuzz grid (suppressed nodes
+  // are already nulled in SQL), and a decoded POSITION payload from a node whose position the
+  // operator suppressed is withheld rather than printed to six decimals.
+  const isAdmin = (await pageAccess()).admin;
+  const dec = fuzzDecimalsFor(await effectiveConfig(), isAdmin);
+  if (reach && dec != null) {
+    const [sender] = fuzzLatLon([reach.sender], dec);
+    reach = { sender: sender!, gateways: fuzzLatLon(reach.gateways, dec) };
+  }
+  let preview: typeof detail.preview | null = detail.preview;
+  if (preview && preview.kind === "position" && !isAdmin) {
+    const [ign] = await query<{ position_ignored: number }>(`SELECT position_ignored FROM nodes WHERE node_id = ?`, [p.from_node_id]);
+    preview = ign?.position_ignored
+      ? null
+      : { ...preview, latitude: roundCoord(preview.latitude, dec) ?? preview.latitude, longitude: roundCoord(preview.longitude, dec) ?? preview.longitude };
+  }
   // How HopWatch itself heard this packet (distinct from the mesh-path reception_class).
   const rfHeard = detail.receptions.some((r) => r.transport === "rf");
   const mqttHeard = detail.receptions.some((r) => r.transport === "mqtt");
@@ -150,7 +170,7 @@ export default async function PacketDetailPage({ params }: { params: Promise<{ i
           <span className="eyebrow-bar" />
           Payload preview
         </h2>
-        <Preview preview={detail.preview} />
+        {preview ? <Preview preview={preview} /> : <div className="text-[13px] text-ink-faint">Position withheld for this node.</div>}
       </div>
 
       {reach && reach.sender.lat != null && reach.gateways.some((g) => g.lat != null) && (

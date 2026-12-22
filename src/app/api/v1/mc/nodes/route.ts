@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { requireModule } from "../../../../../auth/rbac.ts";
+import { requireModule, resolveAccess } from "../../../../../auth/rbac.ts";
+import { fuzzDecimalsFor, fuzzLatLon } from "../../../../../lib/fuzz.ts";
 import { effectiveConfig } from "../../../../../db/appsettings.ts";
 import { query } from "../../../../../db/client.ts";
 
@@ -37,5 +38,7 @@ export async function GET(req: NextRequest) {
             source, source_id, advert_count, region, battery_mv, temperature_c
        FROM mc_node ORDER BY last_heard DESC LIMIT 2000`,
   );
-  return NextResponse.json({ network: "meshcore", nodes: rows });
+  // Same public fuzz grid as the Meshtastic map API (server.privacy.fuzz_positions).
+  const dec = fuzzDecimalsFor(cfg, (await resolveAccess(req)).admin);
+  return NextResponse.json({ network: "meshcore", nodes: fuzzLatLon(rows, dec) });
 }

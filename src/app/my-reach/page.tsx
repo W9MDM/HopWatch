@@ -6,6 +6,8 @@ import { actorFor, reachNumIdsForUser } from "../../db/ownednodes.ts";
 import { getFleetReach } from "../../db/queries.ts";
 import { query } from "../../db/client.ts";
 import { effectiveConfig } from "../../db/appsettings.ts";
+import { moduleDenied } from "../../components/ModuleGate.tsx";
+import { fuzzDecimalsFor, fuzzLatLon } from "../../lib/fuzz.ts";
 import { mapTiles } from "../../lib/maptiles.ts";
 import { formatNodeId } from "../../meshtastic/types.ts";
 import { roleColor } from "../../lib/rx.ts";
@@ -55,6 +57,8 @@ export default async function MyReachPage({ searchParams }: { searchParams: Prom
   const jar = await cookies();
   const session = verifySession(jar.get(SESSION_COOKIE)?.value);
   if (!session) return <SignIn />;
+  // Mapped to the owned module in the registry; a signed-in role without it gets the notice.
+  const __denied = await moduleDenied("owned"); if (__denied) return __denied;
 
   let fleet, tile, zone = "UTC", claimedCount = 0, viewing: string | null = null;
   try {
@@ -71,7 +75,14 @@ export default async function MyReachPage({ searchParams }: { searchParams: Prom
     const ids = targetId ? await reachNumIdsForUser(targetId) : [];
     claimedCount = ids.length;
     [fleet, tile] = await Promise.all([getFleetReach(ids), mapTiles()]);
-    zone = (await effectiveConfig()).server.local_timezone;
+    const cfg = await effectiveConfig();
+    zone = cfg.server.local_timezone;
+    // The fleet map includes every gateway and neighbor around the user's nodes, which are other
+    // people's nodes: they get the public fuzz grid unless the viewer is an admin.
+    const dec = fuzzDecimalsFor(cfg, access.admin);
+    if (dec != null) {
+      fleet = { ...fleet, nodes: fuzzLatLon(fleet.nodes, dec), relayers: fuzzLatLon(fleet.relayers, dec), mine: fuzzLatLon(fleet.mine, dec) };
+    }
   } catch (e) {
     return <div className="card text-accent-strong">Failed to load reach: {(e as Error).message}</div>;
   }
