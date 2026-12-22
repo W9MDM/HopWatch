@@ -102,6 +102,17 @@ export async function runRetention(): Promise<void> {
     ));
   }
 
+  // 4c. Alert history: chunked DELETE of RESOLVED alerts by age. Open alerts are kept regardless of
+  //     age, since the alert engine dedups new firings against them (a deleted open alert would
+  //     re-fire). 0 disables (keep forever).
+  const alertDays = cfg.retention.alert_days;
+  if (alertDays > 0) {
+    await duty("alerts", () => getPool().execute(
+      `DELETE FROM alerts WHERE resolved_at IS NOT NULL AND created_at < (UTC_TIMESTAMP() - INTERVAL ? DAY) LIMIT 50000`,
+      [alertDays],
+    ));
+  }
+
   // 5. Non-partitioned rollup tables: pruned only when rollups are not kept indefinitely.
   if (!cfg.retention.rollups_indefinite) {
     // records_history is included because nothing else ever swept it and nothing reads it beyond

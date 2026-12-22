@@ -161,6 +161,11 @@ export async function POST(req: NextRequest) {
       telemetry_days: num(b.retention?.telemetry_days, 365, 0, 3650),
       reception_rollup_hour_days: num(b.retention?.reception_rollup_hour_days, 365, 1, 3650),
       live_events_minutes: num(b.retention?.live_events_minutes, 10, 1, 1440),
+      event_history_days: num(b.retention?.event_history_days, 365, 0, 3650),
+      coverage_sample_days: num(b.retention?.coverage_sample_days, 1095, 0, 3650),
+      alert_days: num(b.retention?.alert_days, 90, 0, 3650),
+      rollups_indefinite: b.retention?.rollups_indefinite !== false,
+      rollup_days: num(b.retention?.rollup_days, 730, 1, 3650),
     },
     features: {
       live_views: !!b.features?.live_views,

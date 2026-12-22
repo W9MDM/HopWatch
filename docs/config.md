@@ -152,6 +152,9 @@ unlike the webhook channel which overrides the name per message.
 | `retention.event_history_days` | `365` | Age-prune the unbounded event tables (text_message, message_reach + message_reach_gateway, node/position/identity/link events, records_history); 0 = keep forever. |
 | `retention.rollup_days` | `730` | Age cutoff for node_rollup_hour / reception_rollup_day when `rollups_indefinite` is false. |
 | `retention.coverage_sample_days` | `1095` | Age cutoff for `coverage_sample` (the /wardrive RF heat map). Kept long so the map accumulates; 0 = keep forever. |
+| `retention.alert_days` | `90` | Age cutoff for RESOLVED rows in `alerts` (node-offline / gateway-silent churn adds thousands a day). Open alerts are never pruned, since the alert engine dedups on them. 0 = keep forever. |
+
+Every retention key above is editable in `/admin/settings` under General, Retention.
 
 ## ingest
 

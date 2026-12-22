@@ -240,6 +240,10 @@ const retention = z
     // Wardrive RF coverage samples (coverage_sample): pruned by age. Kept long so the /wardrive
     // heat map accumulates history. 0 disables pruning (keep forever).
     coverage_sample_days: z.number().int().nonnegative().default(1095),
+    // Alert history (alerts): RESOLVED alerts older than this are pruned. Open alerts are never
+    // pruned, because the alert engine dedups on them and would re-fire a deleted open alert.
+    // node-offline / gateway-silent churn adds thousands of rows a day. 0 disables (keep forever).
+    alert_days: z.number().int().nonnegative().default(90),
   })
   .refine((r) => r.raw_payload_days <= r.decoded_packet_days, {
     message: "retention.raw_payload_days must be <= retention.decoded_packet_days",

@@ -17,7 +17,7 @@ export interface GeneralSettings {
   watchdog: { enabled: boolean; stall_seconds: number; notify_on_heal: boolean };
   api_public_stats: { enabled: boolean; cache_seconds: number; rate_limit_per_min: number };
   wardrive: { exclude_mobile_gateways: boolean; mobile_span_deg: number; mobile_min_fixes: number };
-  retention: { raw_payload_days: number; decoded_packet_days: number; telemetry_days: number; reception_rollup_hour_days: number; live_events_minutes: number };
+  retention: { raw_payload_days: number; decoded_packet_days: number; telemetry_days: number; reception_rollup_hour_days: number; live_events_minutes: number; event_history_days: number; coverage_sample_days: number; alert_days: number; rollups_indefinite: boolean; rollup_days: number };
   features: { live_views: boolean; aprs_is_export: boolean; reference_sheet_pdf: boolean; ambience_mode: boolean };
   livemap: { enabled: boolean; inference_window_hours: number; gateway_rings_default: boolean; audio_default: boolean; max_animations_per_sec: number; trail_decay_seconds: number };
 }
@@ -37,7 +37,7 @@ export function GeneralSettingsManager({ initial }: { initial: GeneralSettings }
   const disp = <K extends keyof GeneralSettings["display"]>(k: K, v: GeneralSettings["display"][K]) => setS({ ...s, display: { ...s.display, [k]: v } });
   const tile = (k: keyof GeneralSettings["display"]["tile"], v: string) => setS({ ...s, display: { ...s.display, tile: { ...s.display.tile, [k]: v } } });
   const tileDark = (k: keyof GeneralSettings["display"]["tile_dark"], v: string) => setS({ ...s, display: { ...s.display, tile_dark: { ...s.display.tile_dark, [k]: v } } });
-  const ret = (k: keyof GeneralSettings["retention"], v: number) => setS({ ...s, retention: { ...s.retention, [k]: v } });
+  const ret = <K extends keyof GeneralSettings["retention"]>(k: K, v: GeneralSettings["retention"][K]) => setS({ ...s, retention: { ...s.retention, [k]: v } });
   const feat = (k: keyof GeneralSettings["features"], v: boolean) => setS({ ...s, features: { ...s.features, [k]: v } });
   const lm = <K extends keyof GeneralSettings["livemap"]>(k: K, v: GeneralSettings["livemap"][K]) => setS({ ...s, livemap: { ...s.livemap, [k]: v } });
   const an = <K extends keyof GeneralSettings["analytics"]>(k: K, v: GeneralSettings["analytics"][K]) => setS({ ...s, analytics: { ...s.analytics, [k]: v } });
@@ -197,7 +197,15 @@ export function GeneralSettingsManager({ initial }: { initial: GeneralSettings }
           {numField("Telemetry", s.retention.telemetry_days, (v) => ret("telemetry_days", v))}
           {numField("Reception rollups", s.retention.reception_rollup_hour_days, (v) => ret("reception_rollup_hour_days", v))}
           {numField("Live events (min)", s.retention.live_events_minutes, (v) => ret("live_events_minutes", v))}
+          {numField("Event history", s.retention.event_history_days, (v) => ret("event_history_days", v))}
+          {numField("Wardrive samples", s.retention.coverage_sample_days, (v) => ret("coverage_sample_days", v))}
+          {numField("Resolved alerts", s.retention.alert_days, (v) => ret("alert_days", v))}
         </div>
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="flex items-center gap-2 text-[13px] text-ink"><input type="checkbox" checked={s.retention.rollups_indefinite} onChange={(e) => ret("rollups_indefinite", e.target.checked)} /> Keep node/day rollups forever</label>
+          {!s.retention.rollups_indefinite && numField("Rollup cutoff", s.retention.rollup_days, (v) => ret("rollup_days", v))}
+        </div>
+        <p className="text-[12px] text-ink-mute">0 keeps forever for event history, wardrive samples and resolved alerts. Open alerts are never pruned.</p>
       </div>
 
       <div className="space-y-2 border-t border-line pt-3">
