@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 const inputCls = "h-9 w-full rounded-md border border-line bg-raised px-3 text-[13px] text-ink focus:border-accent focus:outline-none";
 
-interface McCoreScopeSource { id: string; name: string; url: string; enabled: boolean }
+interface McCoreScopeSource { id: string; name: string; url: string; enabled: boolean; timeout_seconds?: number }
 
 interface McConfig {
   enabled: boolean;
@@ -198,6 +198,11 @@ export function MeshCoreManager({ initial, initialNodeCount }: { initial: McConf
   );
 }
 
+/** A source's fetch timeout, clamped to the schema's 5..50 seconds (blank means the default 10). */
+function clampTimeout(v: number | undefined): number {
+  return Number.isFinite(v) ? Math.min(50, Math.max(5, Math.round(v as number))) : 10;
+}
+
 // CoreScope sources editor. One row per CoreScope instance to poll; the first row usually points
 // at 127.0.0.1:3200 (local), later rows at peer observatories like ChiMesh / OKIMesh. The id is a
 // short slug used as mc_node.source_id so one pubkey can have a row per source without collision.
@@ -211,8 +216,8 @@ function CoreScopeSourcesEditor({ disabled, legacyUrl, sources, onChange }: {
   const add = () => onChange([
     ...sources,
     sources.length === 0
-      ? { id: "local", name: "Local", url: legacyUrl || "http://127.0.0.1:3200", enabled: true }
-      : { id: "", name: "", url: "", enabled: true },
+      ? { id: "local", name: "Local", url: legacyUrl || "http://127.0.0.1:3200", enabled: true, timeout_seconds: 10 }
+      : { id: "", name: "", url: "", enabled: true, timeout_seconds: 10 },
   ]);
   return (
     <div className="space-y-2">
@@ -225,7 +230,7 @@ function CoreScopeSourcesEditor({ disabled, legacyUrl, sources, onChange }: {
         </div>
       )}
       {sources.map((s, i) => (
-        <div key={i} className="grid gap-2 sm:grid-cols-[6rem_8rem_1fr_auto_auto] items-center">
+        <div key={i} className="grid gap-2 sm:grid-cols-[6rem_8rem_1fr_5.5rem_auto_auto] items-center">
           <input className={inputCls} placeholder="id" value={s.id} disabled={disabled}
                  maxLength={32}
                  onChange={(e) => update(i, { id: e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, "") })} />
@@ -233,6 +238,13 @@ function CoreScopeSourcesEditor({ disabled, legacyUrl, sources, onChange }: {
                  onChange={(e) => update(i, { name: e.target.value })} />
           <input className={inputCls} placeholder="http://host:3200" value={s.url} disabled={disabled}
                  onChange={(e) => update(i, { url: e.target.value })} />
+          <label className="flex items-center gap-1 text-[12px] text-ink-mute" title="Fetch timeout in seconds (5 to 50). Raise it for a slow peer.">
+            <input className={inputCls} type="number" min={5} max={50} placeholder="10" disabled={disabled}
+                   value={s.timeout_seconds ?? ""}
+                   onChange={(e) => update(i, { timeout_seconds: e.target.value === "" ? undefined : Number(e.target.value) })}
+                   onBlur={() => update(i, { timeout_seconds: clampTimeout(s.timeout_seconds) })} />
+            s
+          </label>
           <label className="flex items-center gap-1 text-[12px] text-ink">
             <input type="checkbox" checked={s.enabled} disabled={disabled}
                    onChange={(e) => update(i, { enabled: e.target.checked })} />

@@ -969,6 +969,10 @@ export const configSchema = z.object({
                 name: z.string().default(""),
                 url: z.string().default(""),
                 enabled: z.boolean().default(true),
+                // Per-source fetch timeout. A slow peer (one big public CoreScope regularly takes
+                // 10 to 30s) needs more than a local one. Capped below the worker's 60s fast loop,
+                // and sources are pulled in parallel, so one slow peer never delays the others.
+                timeout_seconds: z.number().int().min(5).max(50).default(10),
               }),
             )
             .default([]),

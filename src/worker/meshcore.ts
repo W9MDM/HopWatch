@@ -27,7 +27,13 @@ interface CoreScopeNode {
 
 interface CoreScopeResponse { nodes: CoreScopeNode[] }
 
-interface CoreScopeSource { id: string; name: string; url: string; enabled: boolean }
+interface CoreScopeSource { id: string; name: string; url: string; enabled: boolean; timeout_seconds?: number }
+
+/** Fetch timeout for one source: its configured seconds, clamped to the schema's 5..50 range. */
+export function sourceTimeoutMs(src: { timeout_seconds?: number }): number {
+  const s = Number(src.timeout_seconds);
+  return (Number.isFinite(s) ? Math.min(50, Math.max(5, Math.round(s))) : 10) * 1000;
+}
 
 interface MeshCoreConfigShape {
   enabled?: boolean;
@@ -54,7 +60,7 @@ function resolveSources(mc: MeshCoreConfigShape): CoreScopeSource[] {
   const cs = mc.corescope;
   if (!cs?.enabled) return [];
   const list = Array.isArray(cs.sources) ? cs.sources.filter((s) => s && s.url && s.enabled !== false) : [];
-  if (list.length > 0) return list.map((s) => ({ id: s.id || "local", name: s.name || s.id, url: s.url, enabled: true }));
+  if (list.length > 0) return list.map((s) => ({ id: s.id || "local", name: s.name || s.id, url: s.url, enabled: true, timeout_seconds: s.timeout_seconds }));
   const url = (cs.url || "").trim();
   if (!url) return [];
   return [{ id: "local", name: "local", url, enabled: true }];
@@ -63,7 +69,7 @@ function resolveSources(mc: MeshCoreConfigShape): CoreScopeSource[] {
 async function pullOne(src: CoreScopeSource): Promise<number> {
   const base = src.url.replace(/\/+$/, "");
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 10_000);
+  const timer = setTimeout(() => ctrl.abort(), sourceTimeoutMs(src));
   let data: CoreScopeResponse;
   try {
     const r = await fetch(`${base}/api/nodes`, { signal: ctrl.signal, headers: { accept: "application/json" } });
@@ -129,7 +135,7 @@ export async function pullMeshcoreFromCoreScope(cfg: HopWatchConfig): Promise<nu
   if (!mc?.enabled) return 0;
   const sources = resolveSources(mc);
   if (sources.length === 0) return 0;
-  let total = 0;
-  for (const src of sources) total += await pullOne(src);
-  return total;
+  // In parallel: each source has its own timeout, so a slow peer cannot hold up the others.
+  const counts = await Promise.all(sources.map((src) => pullOne(src)));
+  return counts.reduce((a, b) => a + b, 0);
 }

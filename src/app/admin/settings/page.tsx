@@ -197,7 +197,7 @@ export default async function AdminSettingsPage() {
         // The editor saves the whole list and saveOverrides replaces arrays wholesale, so it MUST be
         // seeded with the stored sources. Without them the tab showed "No sources configured" and
         // adding one silently deleted every federated source (chimesh, okimesh) on save.
-        sources: eff.meshcore.corescope.sources.map((s) => ({ id: s.id, name: s.name, url: s.url, enabled: s.enabled })),
+        sources: eff.meshcore.corescope.sources.map((s) => ({ id: s.id, name: s.name, url: s.url, enabled: s.enabled, timeout_seconds: s.timeout_seconds })),
       },
       ingest: {
         enabled: Boolean((eff as any).meshcore?.ingest?.enabled),
