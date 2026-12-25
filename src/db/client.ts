@@ -7,6 +7,14 @@ import { loadConfig } from "../config/load.ts";
 
 let pool: mysql.Pool | null = null;
 
+/** Run in order on every new connection; see the "connection" handler in getPool(). */
+export const ALIGN_COLLATION_SQL = [
+  "SET @hw_names = CONCAT('SET NAMES utf8mb4 COLLATE ', @@collation_database)",
+  "PREPARE hw_names FROM @hw_names",
+  "EXECUTE hw_names",
+  "DEALLOCATE PREPARE hw_names",
+];
+
 export function getPool(): mysql.Pool {
   if (pool) return pool;
   const cfg = loadConfig();
@@ -43,18 +51,25 @@ export function getPool(): mysql.Pool {
         }
       : undefined,
   });
-  // Match the connection collation to the database default, which is what every migration's tables
-  // were created with. mysql2 defaults to utf8mb4_unicode_ci, MariaDB tables are utf8mb4_general_ci,
-  // and any expression built from a bound parameter (e.g. CONCAT(?, ':', n.node_id)) carries the
-  // connection collation. Comparing that to a column then defeats index use and semi-join
-  // materialization: the auto-welcome dedup read ~4M rows every 10 s tick because of exactly this
-  // (1.2 s, versus 0.1 s with matching collations). Queried from the server, not hardcoded, so a
-  // MySQL 8 install (default utf8mb4_0900_ai_ci) matches its own tables too.
+  // Match every connection charset variable to the database default collation, which is what every
+  // migration's tables were created with. mysql2 connects as utf8mb4_unicode_ci while MariaDB tables
+  // are utf8mb4_general_ci, and an expression built from a bound parameter (CONCAT(?, ':', n.node_id))
+  // that disagrees with a column defeats index use: the auto-welcome dedup read ~4M rows every tick.
+  //
+  // All of them together, never collation_connection alone. Literals take collation_connection but
+  // bound parameters take the collation of character_set_client, so moving only one makes every query
+  // that mixes the two in one expression (NULLIF(?, ''), HEX(x) LIKE ?) fail with "Illegal mix of
+  // collations". v0.3.39 did exactly that, and ingest dropped every NodeInfo until v0.3.50.
+  // Only SET NAMES moves them together. It takes no expression, hence the PREPARE; the collation is
+  // read from the server so a MySQL 8 install (utf8mb4_0900_ai_ci) matches its own tables too. All
+  // the statements are queued here, before the pool hands the connection to its first caller.
   pool.on("connection", (conn) => {
-    (conn as unknown as { query: (sql: string, cb: (err: Error | null) => void) => void })
-      .query("SET collation_connection = @@collation_database", (err) => {
+    const c = conn as unknown as { query: (sql: string, cb: (err: Error | null) => void) => void };
+    for (const sql of ALIGN_COLLATION_SQL) {
+      c.query(sql, (err) => {
         if (err) console.error(`[db] could not align connection collation: ${err.message}`);
       });
+    }
   });
   return pool;
 }

@@ -1,12 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
+import { ALIGN_COLLATION_SQL } from "../src/db/client.ts";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 
-test("the pool aligns the connection collation with the database default", () => {
+test("the pool aligns literals and bound parameters with the database collation together", () => {
   // A unicode_ci connection against general_ci tables made the auto-welcome dedup read ~4M rows a tick.
-  assert.match(read("src/db/client.ts"), /SET collation_connection = @@collation_database/);
+  // Setting collation_connection alone fixed that and broke NULLIF(?, '') and HEX(x) LIKE ?, because
+  // parameters follow character_set_client: ingest dropped every NodeInfo for three days.
+  const names = ALIGN_COLLATION_SQL.findIndex((q) => /SET NAMES utf8mb4 COLLATE ', @@collation_database/.test(q));
+  assert.equal(names, 0);
+  assert.ok(ALIGN_COLLATION_SQL.some((q) => /^EXECUTE /.test(q)), "the SET NAMES is executed, not just built");
+  assert.doesNotMatch(read("src/db/client.ts"), /["'`]SET collation_connection/);
 });
 
 test("tx_outbox has an index leading on created_by", () => {
