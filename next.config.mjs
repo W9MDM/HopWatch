@@ -13,11 +13,9 @@ const nextConfig = {
   // 'unsafe-inline' for script/style until a nonce pipeline is added). Everything else is
   // locked to same-origin.
   async headers() {
-    // The community site (example.com) embeds the live map in an iframe to keep map-seekers on the
-    // site, so it is an allowed frame-ancestor alongside self. frame-ancestors is the modern control
-    // and supersedes X-Frame-Options where both are present; since X-Frame-Options cannot express a
-    // second origin, we drop it and rely on frame-ancestors (only self + example.com may frame).
-    const frameAncestors = "frame-ancestors 'self' https://example.com";
+    // Only this site may frame its own pages. To embed the map in another site of yours, add that
+    // origin here and drop X-Frame-Options below, which cannot express a second origin.
+    const frameAncestors = "frame-ancestors 'self'";
     const csp = [
       "default-src 'self'",
       "base-uri 'self'",
@@ -45,11 +43,21 @@ const nextConfig = {
         source: "/:path*",
         headers: [
           { key: "Content-Security-Policy", value: csp },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "X-DNS-Prefetch-Control", value: "off" },
         ],
       },
+      // Keep search engines from indexing individual nodes and message text. There is one near-
+      // identical page per node heard (thousands), and messages are other people's chat. A header
+      // rather than a robots <meta>: metadata is streamed here, so a tag can arrive too late in the
+      // page to count. Do not also Disallow these in robots.txt: a crawler that may not fetch a
+      // page never sees its noindex. The /nodes list and the maps stay indexable.
+      ...["/nodes/:path+", "/messages/:path*", "/api/v1/nodes/:path*", "/api/v1/messages/:path*"].map((source) => ({
+        source,
+        headers: [{ key: "X-Robots-Tag", value: "noindex" }],
+      })),
     ];
   },
 };

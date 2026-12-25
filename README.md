@@ -202,6 +202,10 @@ Node processes; the only channel between them is the database.
   skips that wait after a node has been power-cycled. Each reception records how HopWatch heard
   it (`transport` = `rf` or `mqtt`); the packet page shows a per-reception Via column and a "Heard
   via" summary, and the header shows an RF-node connection chip.
+- **Search engines:** individual node pages and every messages page (and their API responses) are
+  sent with `X-Robots-Tag: noindex`, so they stay out of search results. The node list, the maps
+  and the rest of the site can be indexed. The pages themselves are still public to anyone whose
+  role can see them.
 - **About / Help / Privacy** public info pages (linked in the footer): plain-language
   orientation, a glossary + FAQ + "add a node" guide, a public Testing-channel invite (name +
   basic key, plus a one-tap `meshtastic.org/e` add-channel link and scannable QR so other operators
