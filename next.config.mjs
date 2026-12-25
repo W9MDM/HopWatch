@@ -49,12 +49,20 @@ const nextConfig = {
           { key: "X-DNS-Prefetch-Control", value: "off" },
         ],
       },
-      // Keep search engines from indexing individual nodes and message text. There is one near-
-      // identical page per node heard (thousands), and messages are other people's chat. A header
-      // rather than a robots <meta>: metadata is streamed here, so a tag can arrive too late in the
-      // page to count. Do not also Disallow these in robots.txt: a crawler that may not fetch a
-      // page never sees its noindex. The /nodes list and the maps stay indexable.
-      ...["/nodes/:path+", "/messages/:path*", "/api/v1/nodes/:path*", "/api/v1/messages/:path*"].map((source) => ({
+      // Keep search engines from indexing individual nodes, individual packets and message text.
+      // There is one near-identical page per node heard (thousands) and per packet (millions), and
+      // messages are other people's chat. A header rather than a robots <meta>: metadata is
+      // streamed here, so a tag can arrive too late in the page to count. Do not also Disallow these
+      // in robots.txt: a crawler that may not fetch a page never sees its noindex. The /nodes and
+      // /packets lists and the maps stay indexable.
+      ...[
+        "/nodes/:path+",
+        "/packets/:path+",
+        "/messages/:path*",
+        "/api/v1/nodes/:path*",
+        "/api/v1/packets/:path*",
+        "/api/v1/messages/:path*",
+      ].map((source) => ({
         source,
         headers: [{ key: "X-Robots-Tag", value: "noindex" }],
       })),
