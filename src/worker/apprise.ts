@@ -5,6 +5,22 @@ import { spawnSync } from "node:child_process";
 // Discord, ntfy, and generic webhooks. Outbound only.
 export interface Msg { title: string; body: string }
 
+/**
+ * Break Discord mention syntax so forwarded text can be read but never notifies anyone.
+ *
+ * Titles and bodies carry text typed by strangers on the mesh (messages, node names), and a Discord
+ * webhook may ping @everyone even where members cannot. Applied to the text itself, not only through
+ * allowed_mentions, because the apprise CLI builds its own payload and turns these tokens into pings.
+ */
+export function defangMentions(text: string): string {
+  return text.replace(/@(?=everyone|here)/gi, "@\u200b").replace(/<@(?=[!&]?\d)/g, "<@\u200b");
+}
+
+/** Webhook body for a Discord target. The empty allowed_mentions list makes Discord ignore every tag. */
+export function discordForwardPayload(content: string): { content: string; allowed_mentions: { parse: string[] } } {
+  return { content, allowed_mentions: { parse: [] } };
+}
+
 let cliChecked = false;
 let cliAvailable = false;
 
@@ -20,8 +36,9 @@ function hasCli(): boolean {
   return cliAvailable;
 }
 
-export async function notify(urls: string[], msg: Msg): Promise<void> {
+export async function notify(urls: string[], raw: Msg): Promise<void> {
   if (urls.length === 0) return;
+  const msg: Msg = { title: defangMentions(raw.title), body: defangMentions(raw.body) };
   if (hasCli()) {
     const r = spawnSync("apprise", ["-t", msg.title, "-b", msg.body, ...urls], { encoding: "utf8" });
     if (r.status === 0) return;
@@ -46,12 +63,12 @@ async function sendNative(url: string, msg: Msg): Promise<void> {
     const parts = url.slice("discord://".length).split("/").filter(Boolean);
     const [id, token] = parts;
     if (id && token) {
-      await post(`https://discord.com/api/webhooks/${id}/${token}`, { content });
+      await post(`https://discord.com/api/webhooks/${id}/${token}`, discordForwardPayload(content));
     }
     return;
   }
   if (/^https:\/\/(canary\.|ptb\.)?discord(app)?\.com\/api\/webhooks\//.test(url)) {
-    await post(url, { content });
+    await post(url, discordForwardPayload(content));
     return;
   }
   if (url.startsWith("ntfy://") || url.startsWith("ntfys://")) {

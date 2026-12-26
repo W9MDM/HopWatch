@@ -339,7 +339,8 @@ off-by-default flags include feeding estimates into the coverage heatmap.
   HopWatch) with a one-click test post; webhook URLs are encrypted at rest.
 - **Daily digest** with an `.ics` attachment and a public `/feeds/events.ics` feed.
 - **Notification forwarding** of mesh events (new channel text messages, new nodes; overheard
-  directed messages/DMs are never forwarded) to Discord and
+  directed messages/DMs are never forwarded; an `@everyone` or other Discord tag in mesh text or a
+  node name shows as text and never pings) to Discord and
   other targets via Apprise (or native Discord/ntfy/webhook senders), configurable per
   channel and event type in the admin UI. Targets are encrypted at rest.
 
