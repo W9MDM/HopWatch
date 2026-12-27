@@ -1,0 +1,33 @@
+name: Bug report
+description: Something is broken or wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you got. A screenshot helps.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: HopWatch version
+      description: Shown in the profile menu and at /api/version.
+      placeholder: v0.3.52
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: Operating system, Node.js version, and MySQL or MariaDB version.
+      placeholder: Debian 12, Node 24, MariaDB 10.11
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: >
+        From the service that misbehaved, for example `journalctl -u hopwatch-ingest -n 100`.
+        Remove passwords, channel keys and anything private first.
+      render: text

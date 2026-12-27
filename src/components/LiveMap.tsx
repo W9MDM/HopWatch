@@ -7,13 +7,14 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { cn } from "../lib/cn.ts";
 import { portName, PORT_NAMES } from "../meshtastic/portnum.ts";
 import { formatNodeId } from "../meshtastic/types.ts";
-import { buildNodeElement, DARK_TILES, DARK_ATTRIB, estColor, NODE_TYPES, matchesNodeType, matchesModel, modelOptions, readModelParam, writeModelParam, type ModelOption } from "../lib/mapicons.ts";
+import { buildNodeElement, estColor, NODE_TYPES, matchesNodeType, matchesModel, modelOptions, readModelParam, writeModelParam, type ModelOption } from "../lib/mapicons.ts";
 import { circlePolygon } from "../lib/geo.ts";
 import { MapLegend } from "./MapLegend.tsx";
 import { MapLayersPanel, AGE_STEPS, withinAge, ageStepForMinutes } from "./MapLayersPanel.tsx";
 import { coalesceByPacket, buildRelayResolver, type LiveReception, type LngLat, type Segment } from "../lib/livemap.ts";
 import type { LiveMapNode, EstimatedNode } from "../db/queries.ts";
 import { subscribeLiveEvent, subscribeLiveState } from "../lib/livesse.ts";
+import { basemapStyle } from "../lib/basemap.ts";
 
 function ageStr(ts: string | null): string {
   if (!ts) return "unknown";
@@ -178,7 +179,7 @@ export function LiveMap({ cfg, tile, replayRoute, defaultBroker, defaultChannel,
 
     const map = new maplibregl.Map({
       container: wrap,
-      style: { version: 8, sources: { base: { type: "raster", tiles: [dark ? (tile.darkUrl ?? DARK_TILES) : tile.url], tileSize: 256, attribution: dark ? (tile.darkAttribution ?? DARK_ATTRIB) : tile.attribution } }, layers: [{ id: "base", type: "raster", source: "base" }] },
+      style: basemapStyle(tile, dark),
       center: defaultCenter ? [defaultCenter.lon, defaultCenter.lat] : [0, 20],
       zoom: defaultCenter ? defaultCenter.zoom : 1.5,
       attributionControl: { compact: true },

@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { buildNodeElement, DARK_TILES, DARK_ATTRIB, estColor } from "../lib/mapicons.ts";
+import { buildNodeElement, estColor } from "../lib/mapicons.ts";
 import { circlePolygon } from "../lib/geo.ts";
+import { basemapStyle } from "../lib/basemap.ts";
 
 // Compact single-node map for the node page. Shows the node's real (GPS) or estimated
 // position; estimated positions use the dashed marker + a translucent confidence circle.
@@ -23,11 +24,10 @@ export function NodeMiniMap({ lat, lon, name, role, isGateway, source, confidenc
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const base = dark ? { url: tile.darkUrl ?? DARK_TILES, attribution: tile.darkAttribution ?? DARK_ATTRIB } : { url: tile.url, attribution: tile.attribution };
     const estimated = source === "estimated";
     const map = new maplibregl.Map({
       container: el,
-      style: { version: 8, sources: { base: { type: "raster", tiles: [base.url], tileSize: 256, attribution: base.attribution } }, layers: [{ id: "base", type: "raster", source: "base" }] },
+      style: basemapStyle(tile, dark),
       center: [lon, lat],
       zoom: estimated && confidenceRadiusM ? 11 : 13,
       attributionControl: { compact: true },

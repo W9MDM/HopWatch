@@ -121,11 +121,11 @@ export function GeneralSettingsManager({ initial }: { initial: GeneralSettings }
           <label className="space-y-1"><span className="block stat-label">Tile attribution</span><input value={s.display.tile.attribution} onChange={(e) => tile("attribution", e.target.value)} className={`${inp} w-72`} /></label>
           <label className="space-y-1"><span className="block stat-label">Tile API key (optional)</span><input value={s.display.tile.api_key} onChange={(e) => tile("api_key", e.target.value)} className={`${inp} w-52`} /></label>
         </div>
-        <label className="block space-y-1"><span className="block stat-label">Dark basemap URL template</span><input value={s.display.tile_dark.url_template} onChange={(e) => tileDark("url_template", e.target.value)} placeholder="https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png?key=YOUR_KEY" className={`${inp} w-full max-w-2xl font-mono`} /></label>
+        <label className="block space-y-1"><span className="block stat-label">Dark basemap URL template (optional)</span><input value={s.display.tile_dark.url_template} onChange={(e) => tileDark("url_template", e.target.value)} placeholder="https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png?key=YOUR_KEY" className={`${inp} w-full max-w-2xl font-mono`} /></label>
         <div className="flex flex-wrap gap-3">
           <label className="space-y-1"><span className="block stat-label">Dark tile attribution</span><input value={s.display.tile_dark.attribution} onChange={(e) => tileDark("attribution", e.target.value)} className={`${inp} w-72`} /></label>
         </div>
-        <p className="text-[11px] text-ink-faint">Used for the map dark theme (light uses the tile URL above). OpenStreetMap has no dark raster, so the default is CARTO, which now needs a free API key appended as <code>?key=YOUR_KEY</code> (get one at carto.com/basemaps/apikey, free to 5M tiles/month). Paste the full keyed URL here, or point at any other dark raster provider. Must contain {"{z}/{x}/{y}"}.</p>
+        <p className="text-[11px] text-ink-faint">Leave blank to darken the map above, which needs no key. For purpose-made dark tiles, paste the full URL of a dark raster provider. CARTO needs a free API key appended as <code>?key=YOUR_KEY</code> (carto.com/basemaps/apikey). Must contain {"{z}/{x}/{y}"}.</p>
         <div className="flex flex-wrap gap-3">
           <label className="space-y-1"><span className="block stat-label">Map: default max age</span>
             <select value={s.map_max_age.map} onChange={(e) => mma("map", Number(e.target.value))} className={`${inp} w-32`}>

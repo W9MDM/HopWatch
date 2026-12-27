@@ -118,7 +118,7 @@ if (createDb) {
     ok(`database '${cfg.database}' and user '${cfg.user}' ready`);
   } catch (e) {
     warn(`could not create database: ${e.message}`);
-    warn("create it manually (see README) and re-run with --skip-install.");
+    warn("create it manually (see docs/install.md) and re-run with --skip-install.");
   }
 }
 

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { CLUSTER_COLORS, clusterColor } from "../lib/clustercolors.ts";
+import { basemapStyle } from "../lib/basemap.ts";
 
 export interface ClusterPoint { node_id: number; lat: number; lon: number; cluster: number; name: string | null }
 export interface ClusterLegend { cluster: number; label: string; size: number }
@@ -22,11 +23,9 @@ export function ClusterMap({ points, legend, tile }: {
 
   useEffect(() => {
     if (!wrapRef.current || !points.length) return;
-    const url = dark ? tile.darkUrl ?? tile.url : tile.url;
-    const attribution = (dark ? tile.darkAttribution ?? tile.attribution : tile.attribution) || "";
     const map = new maplibregl.Map({
       container: wrapRef.current,
-      style: { version: 8, sources: { base: { type: "raster", tiles: [url], tileSize: 256, attribution } }, layers: [{ id: "base", type: "raster", source: "base" }] },
+      style: basemapStyle(tile, dark),
       center: [points[0]!.lon, points[0]!.lat],
       zoom: 8,
       attributionControl: { compact: true },

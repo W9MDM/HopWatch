@@ -5,8 +5,8 @@ is implemented. It has since been extended beyond the original passive/read-only
 **v2.0 additions**: an opt-in transmit (TX) subsystem, role-based access control (RBAC), owned
 nodes, and Discord SSO. Where this spec says "passive observer only," "read-only," or "nothing
 can publish to the mesh," read it as the original phase-1 posture, now superseded by the
-opt-in, off-by-default TX subsystem. See `docs/tx.md`, `docs/config.md`, and the README for the
-current surface; `CLAUDE.md` Rules 1 and 2 are authoritative.
+opt-in, off-by-default TX subsystem. See `docs/tx.md`, `docs/config.md`, and `docs/features.md` for
+the current surface; `CLAUDE.md` Rules 1 and 2 are authoritative.
 
 ## 0. Tech stack (locked by the user)
 

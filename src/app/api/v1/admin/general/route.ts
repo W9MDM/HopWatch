@@ -72,7 +72,7 @@ export async function POST(req: NextRequest) {
   if (!(tileUrl.includes("{z}") && tileUrl.includes("{x}") && tileUrl.includes("{y}"))) {
     return NextResponse.json({ error: "tile URL must contain {z}/{x}/{y}" }, { status: 400 });
   }
-  // Dark URL: blank means "keep the schema default" (the CARTO URL), so only shape-check a value.
+  // Dark URL: blank means "darken the light tiles", so only shape-check a value.
   const darkUrl = String(b.display?.tile_dark?.url_template ?? "").trim();
   if (darkUrl && !(darkUrl.includes("{z}") && darkUrl.includes("{x}") && darkUrl.includes("{y}"))) {
     return NextResponse.json({ error: "dark tile URL must contain {z}/{x}/{y}" }, { status: 400 });
@@ -133,9 +133,8 @@ export async function POST(req: NextRequest) {
           api_key: String(b.display?.tile?.api_key ?? "").slice(0, 200),
         },
         tile_provider_dark: {
-          // A blank URL falls back to the schema default (the historical CARTO URL). The 400-char
-          // cap comfortably fits a CARTO URL with a `?key=...` query string.
-          url_template: (darkUrl || "https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png").slice(0, 400),
+          // The 400-char cap comfortably fits a CARTO URL with a `?key=...` query string.
+          url_template: darkUrl.slice(0, 400),
           attribution: String(b.display?.tile_dark?.attribution ?? "© OpenStreetMap © CARTO").slice(0, 300),
         },
         analytics,

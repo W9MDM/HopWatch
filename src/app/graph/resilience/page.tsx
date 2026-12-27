@@ -143,7 +143,7 @@ export default async function ResiliencePage() {
           <p className="mb-2 text-[12px] text-ink-faint">Single points of failure per snapshot (last {history.length}).</p>
           <div className="flex h-40 items-end gap-px">
             {history.map((h) => (
-              <div key={h.computed_at} className="flex h-full flex-1 flex-col justify-end" title={`${fmtLocal(h.computed_at, zone)}: ${h.cut_nodes} cut nodes, ${h.nodes} nodes`}>
+              <div key={h.computed_at} className="flex h-full max-w-3 flex-1 flex-col justify-end" title={`${fmtLocal(h.computed_at, zone)}: ${h.cut_nodes} cut nodes, ${h.nodes} nodes`}>
                 <div className="rounded-t bg-gold/70" style={{ height: `${(h.cut_nodes / trendMax) * 100}%`, minHeight: 1 }} />
               </div>
             ))}

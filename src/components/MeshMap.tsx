@@ -5,11 +5,12 @@ import { useRouter } from "next/navigation";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { formatNodeId } from "../meshtastic/types.ts";
-import { buildNodeElement, DARK_TILES, DARK_ATTRIB, estColor, NODE_TYPES, matchesNodeType, matchesModel, modelOptions, readModelParam, writeModelParam, storedStepIndex } from "../lib/mapicons.ts";
+import { buildNodeElement, estColor, NODE_TYPES, matchesNodeType, matchesModel, modelOptions, readModelParam, writeModelParam, storedStepIndex } from "../lib/mapicons.ts";
 import { circlePolygon, isPlausibleLatLon } from "../lib/geo.ts";
 import { MapLegend } from "./MapLegend.tsx";
 import { MapLayersPanel, AGE_STEPS, withinAge, ageStepForMinutes, NEW_STEPS, isNewWithin, HOP_STEPS, withinHops } from "./MapLayersPanel.tsx";
 import { cn } from "../lib/cn.ts";
+import { basemapStyle } from "../lib/basemap.ts";
 
 export interface HeardEntry { gateway_id: number; name: string | null; broker: string | null; status: string; rssi: number | null }
 export interface MapNode {
@@ -224,11 +225,10 @@ export function MeshMap({ nodes, links, tile, brokers, channels, filter, canClai
     const jpos = jitteredPositions(real);
     const at = (id: number): [number, number] | null => jpos.get(id) ?? null;
     const start = real[0] ? at(real[0].node_id) : estimated[0] ? [estimated[0].longitude, estimated[0].latitude] as [number, number] : null;
-    const base = dark ? { url: tile.darkUrl ?? DARK_TILES, attribution: tile.darkAttribution ?? DARK_ATTRIB } : { url: tile.url, attribution: tile.attribution };
 
     const map = new maplibregl.Map({
       container: el,
-      style: { version: 8, sources: { base: { type: "raster", tiles: [base.url], tileSize: 256, attribution: base.attribution } }, layers: [{ id: "base", type: "raster", source: "base" }] },
+      style: basemapStyle(tile, dark),
       // Admin-configured default center wins; else fit to the first node; else world view.
       center: defaultCenter ? [defaultCenter.lon, defaultCenter.lat] : start ?? [0, 20],
       zoom: defaultCenter ? defaultCenter.zoom : start ? 9 : 1.5,

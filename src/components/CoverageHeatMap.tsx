@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { DARK_TILES, DARK_ATTRIB } from "../lib/mapicons.ts";
+import { basemapStyle } from "../lib/basemap.ts";
 import { cn } from "../lib/cn.ts";
 
 export interface CoverageSample { lat: number; lon: number; snr: number | null; rssi: number | null; hops: number | null; n: number }
@@ -59,13 +59,10 @@ export function CoverageHeatMap({ samples, mode, tile, channels, filter, default
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const base = dark
-      ? { url: tile.darkUrl ?? DARK_TILES, attribution: tile.darkAttribution ?? DARK_ATTRIB }
-      : { url: tile.url, attribution: tile.attribution };
     const start = samples[0];
     const map = new maplibregl.Map({
       container: el,
-      style: { version: 8, sources: { base: { type: "raster", tiles: [base.url], tileSize: 256, attribution: base.attribution } }, layers: [{ id: "base", type: "raster", source: "base" }] },
+      style: basemapStyle(tile, dark),
       center: defaultCenter ? [defaultCenter.lon, defaultCenter.lat] : start ? [start.lon, start.lat] : [0, 20],
       zoom: defaultCenter ? defaultCenter.zoom : start ? 10 : 1.5,
       attributionControl: { compact: true },

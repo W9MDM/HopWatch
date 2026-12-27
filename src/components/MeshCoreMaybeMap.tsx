@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { DARK_TILES, DARK_ATTRIB } from "../lib/mapicons.ts";
+import { basemapStyle } from "../lib/basemap.ts";
 import { circlePolygon } from "../lib/geo.ts";
 import { coverageRadiusKm, type CoverageParams } from "../lib/coverage.ts";
 import { cn } from "../lib/cn.ts";
@@ -103,9 +103,6 @@ export function MeshCoreMaybeMap({ sites, tile, coverageParams, links }: {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const base = dark
-      ? { url: tile.darkUrl ?? DARK_TILES, attribution: tile.darkAttribution ?? DARK_ATTRIB }
-      : { url: tile.url, attribution: tile.attribution };
     const popBg = dark ? "#141412" : "#ffffff";
     const popText = dark ? "#f2f1ed" : "#0b0b0a";
     const popFaint = dark ? "#8a8a84" : "#6f6e67";
@@ -114,7 +111,7 @@ export function MeshCoreMaybeMap({ sites, tile, coverageParams, links }: {
     setMapReady(false);
     const map = new maplibregl.Map({
       container: el,
-      style: { version: 8, sources: { base: { type: "raster", tiles: [base.url], tileSize: 256, attribution: base.attribution } }, layers: [{ id: "base", type: "raster", source: "base" }] },
+      style: basemapStyle(tile, dark),
       center: [-86.25, 41.1],
       zoom: 6.5,
       attributionControl: { compact: true },

@@ -15,7 +15,7 @@ MeshView, and MeshView-world pulls can all run from a box on a home connection.
   public hostname cannot carry. So there is no `mqtt://your-domain:1883` a gateway can dial through
   the tunnel. Reach the broker another way:
   - **Local gateways (the usual case):** they are on the same LAN as the broker, so they just connect
-    to its LAN IP:1883. No tunnel needed. (See `install-mqtt.sh` and the README's "Run your own MQTT
+    to its LAN IP:1883. No tunnel needed. (See `install-mqtt.sh` and install.md, "Run your own MQTT
     broker" section.)
   - **Remote gateways:** give the broker a real TCP endpoint. Open/forward a port (use **8883 with
     TLS and a password**, not bare 1883, if it faces the internet), or put the gateway site and the

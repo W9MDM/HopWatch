@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { DARK_TILES, DARK_ATTRIB } from "../lib/mapicons.ts";
+import { basemapStyle } from "../lib/basemap.ts";
 import { circlePolygon, haversineKm } from "../lib/geo.ts";
 import { planSite, type CoverageParams, type SitePrediction } from "../lib/coverage.ts";
 import { formatNodeId } from "../meshtastic/types.ts";
@@ -70,10 +70,9 @@ export function SitePlanner({ nodes, tile, coverageParams }: {
     const el = ref.current;
     if (!el) return;
     const start = nodes[0];
-    const base = dark ? { url: tile.darkUrl ?? DARK_TILES, attribution: tile.darkAttribution ?? DARK_ATTRIB } : { url: tile.url, attribution: tile.attribution };
     const map = new maplibregl.Map({
       container: el,
-      style: { version: 8, sources: { base: { type: "raster", tiles: [base.url], tileSize: 256, attribution: base.attribution } }, layers: [{ id: "base", type: "raster", source: "base" }] },
+      style: basemapStyle(tile, dark),
       center: start ? [start.longitude, start.latitude] : [0, 20],
       zoom: start ? 8 : 1.5,
       attributionControl: { compact: true },

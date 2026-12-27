@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 // Broker connection state + ingest lag surfaced for the health page and monitoring.
 //
-// Module-gated on "health", matching the /health page (src/app/health/page.tsx) and the README's
+// Module-gated on "health", matching the /health page (src/app/health/page.tsx) and docs/api.md's
 // description of this route. It previously took no request at all, so it could not authenticate:
 // broker hostnames, per-broker connection state and ingest lag were world-readable even on an
 // install with server.auth.anonymous_read_only turned off. requireModule fails closed and still

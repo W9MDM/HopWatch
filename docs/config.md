@@ -63,8 +63,8 @@ in `/admin/settings` to recover.
 | `server.ui.tile_provider.url_template` | OSM | Raster tile URL; must contain `{z}/{x}/{y}`. |
 | `server.ui.tile_provider.attribution` | OSM | Attribution string. |
 | `server.ui.tile_provider.api_key` | `""` | Optional key for commercial tile providers. |
-| `server.ui.tile_provider_dark.url_template` | CARTO dark | Raster tile URL for the map dark theme (light uses `tile_provider` above); must contain `{z}/{x}/{y}`. OpenStreetMap has no dark raster, so the default is CARTO, which now requires a free API key on its raster tiles: paste the full keyed URL, e.g. `https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png?key=YOUR_KEY` (get one at carto.com/basemaps/apikey, free to 5M tiles/month), or point at any other dark raster provider. Blank keeps the default (unkeyed) URL. |
-| `server.ui.tile_provider_dark.attribution` | `© OpenStreetMap © CARTO` | Attribution for the dark basemap. |
+| `server.ui.tile_provider_dark.url_template` | `""` | Optional raster tile URL for the map dark theme (light uses `tile_provider` above); must contain `{z}/{x}/{y}`. Blank darkens the light tiles in the browser, which needs no API key. For purpose-made dark tiles, paste the full URL of any dark raster provider. CARTO needs a free API key: `https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png?key=YOUR_KEY` (get one at carto.com/basemaps/apikey). A CARTO URL without a key counts as blank, because CARTO answers it with "API KEY REQUIRED" on every tile. |
+| `server.ui.tile_provider_dark.attribution` | `© OpenStreetMap © CARTO` | Attribution for the dark basemap. Used only when a dark provider is set. |
 | `server.ui.role_colors` | see example | Meshtastic node role -> hex, used across map, graph, tables. |
 | `server.ui.temperature_unit` | `f` | Display unit for temperatures (`c` or `f`); telemetry is ingested in Celsius. |
 | `server.ui.analytics.enabled` | `false` | Master switch for optional Google Analytics (GA4). Off = a fresh install sends nothing. |
@@ -413,7 +413,7 @@ Direct link to a local Meshtastic node, used when `tx.transport` is `node`.
 
 Custom roles, each granting a set of module keys. Managed in `/admin/roles`. Module keys come
 from `src/auth/modules.ts` (e.g. `dashboard`, `map`, `livemap`, `coverage`, `nodes`, `owned`,
-`watchlist`, `packets`, `analytics`, `admin`, ...). See "RBAC and roles" in the README.
+`watchlist`, `packets`, `analytics`, `admin`, ...). See [rbac.md](rbac.md).
 
 | Key | Default | Description |
 |---|---|---|

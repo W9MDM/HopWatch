@@ -117,7 +117,7 @@ over the internet.
 The broker handles TLS itself; you do not need nginx for this. Start from the installer:
 
 ```bash
-sudo bash scripts/install-mqtt.sh          # sets up the broker + a user/password (see README)
+sudo bash scripts/install-mqtt.sh          # sets up the broker + a user/password (see install.md)
 ```
 
 Get a certificate for the broker's hostname. If port 80 is reachable, the easy way:
@@ -217,4 +217,4 @@ poll cycle and check that it stops showing zero.
   the root topic differs. Subscribe with `mosquitto_sub ... -t '#' -v` to see whether anything arrives
   at all.
 - **No neighbors on the map:** you are reading from the public broker, not your own, or gateways do
-  not have map reporting / uplink enabled. See the README's "Run your own MQTT broker" section.
+  not have map reporting / uplink enabled. See "Run your own MQTT broker" in [install.md](install.md).

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { basemapStyle } from "../lib/basemap.ts";
 
 export interface ReachMapReceiver { lat: number | null; lon: number | null; name: string | null; distance_km: number | null; avg_snr: number | null; count: number }
 export interface ReachMapNode { lat: number | null; lon: number | null; name: string }
@@ -28,11 +29,9 @@ export function ReachMap({ node, receivers, relayers = [], tile }: {
 
   useEffect(() => {
     if (!wrapRef.current || !hasNode) return;
-    const url = dark ? tile.darkUrl ?? tile.url : tile.url;
-    const attribution = (dark ? tile.darkAttribution ?? tile.attribution : tile.attribution) || "";
     const map = new maplibregl.Map({
       container: wrapRef.current,
-      style: { version: 8, sources: { base: { type: "raster", tiles: [url], tileSize: 256, attribution } }, layers: [{ id: "base", type: "raster", source: "base" }] },
+      style: basemapStyle(tile, dark),
       center: [node.lon!, node.lat!],
       zoom: 9,
       attributionControl: { compact: true },

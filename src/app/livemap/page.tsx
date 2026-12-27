@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Live map" };
 
 async function settings(): Promise<{ enabled: boolean; cfg: LiveMapConfig; tile: MapTiles; maxAgeMin: number; center: { lat: number; lon: number; zoom: number } | null }> {
-  const fallbackTile: MapTiles = { url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", attribution: "© OpenStreetMap contributors", darkUrl: "https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png", darkAttribution: "© OpenStreetMap © CARTO" };
+  const fallbackTile: MapTiles = { url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", attribution: "© OpenStreetMap contributors", darkUrl: "", darkAttribution: "" };
   try {
     const c = await effectiveConfig();
     const lm = c.livemap as {

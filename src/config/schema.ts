@@ -21,18 +21,16 @@ const tileProvider = z.object({
   api_key: z.string().default(""),
 });
 
-// The DARK basemap for the map dark/light toggle (light uses tile_provider above). Separate because
-// OSM has no dark raster, so the dark map has always used CARTO. CARTO now requires an API key on
-// the raster tiles (free to 5M/month), passed as `?key=YOUR_KEY` on the URL, so this is a full,
-// pasteable URL template rather than a hardcoded constant: an operator drops in their keyed CARTO
-// URL, or any other dark raster provider, in /admin/settings. The default keeps the historical
-// keyless CARTO URL so nothing changes on upgrade, but that URL now shows CARTO's add-a-key notice
-// until a key is supplied.
+// An optional DARK basemap for the map dark/light toggle (light uses tile_provider above). Blank, the
+// default, darkens the light tiles in the browser (src/lib/basemap.ts), which needs no key. It used to
+// default to CARTO, which started requiring an API key, so every fresh install opened on a map
+// covered in "API KEY REQUIRED". This is a full, pasteable URL template: a keyed CARTO URL
+// (`?key=YOUR_KEY`) or any other dark raster provider.
 const tileProviderDark = z.object({
   url_template: z
     .string()
-    .default("https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png")
-    .refine((u) => u.includes("{z}") && u.includes("{x}") && u.includes("{y}"), {
+    .default("")
+    .refine((u) => u === "" || u.includes("{z}") && u.includes("{x}") && u.includes("{y}"), {
       message: "dark tile url_template must contain the {z}/{x}/{y} placeholders",
     }),
   attribution: z.string().default("© OpenStreetMap © CARTO"),

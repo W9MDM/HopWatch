@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { basemapStyle } from "../lib/basemap.ts";
 
 export interface FleetNode { id: number; name: string | null; lat: number | null; lon: number | null; role: string | null; mine: boolean }
 export interface FleetEdge { a: number; b: number; type: "direct" | "neighbor"; snr: number | null }
@@ -34,12 +35,10 @@ export function FleetReachMap({ nodes, edges, relayers = [], tile, stamp }: {
 
   useEffect(() => {
     if (!wrapRef.current || !hasAny) return;
-    const url = dark ? tile.darkUrl ?? tile.url : tile.url;
-    const attribution = (dark ? tile.darkAttribution ?? tile.attribution : tile.attribution) || "";
     const first = mappable[0]!;
     const map = new maplibregl.Map({
       container: wrapRef.current,
-      style: { version: 8, sources: { base: { type: "raster", tiles: [url], tileSize: 256, attribution } }, layers: [{ id: "base", type: "raster", source: "base" }] },
+      style: basemapStyle(tile, dark),
       center: [first.lon, first.lat], zoom: 8, attributionControl: { compact: true },
     });
 

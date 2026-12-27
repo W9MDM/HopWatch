@@ -221,9 +221,10 @@ Update the doc that owns each kind of surface:
   `docs/tx.md` or `docs/rbac.md` if it belongs to those subsystems. Per Rule 1, the Zod schema
   in `src/config/schema.ts` is the source of truth; the docs must match its keys and defaults
   exactly (no phantom keys, no missing sections).
-- **New/changed page or feature**: the README "Web UI" / feature lists.
-- **New/changed API route** (path, method, read-vs-write, auth/module gate): the README "API
-  and metrics" section. The API description must stay honest about what can write.
+- **New/changed page or feature**: `docs/features.md`. Touch the README only when a headline feature
+  or a screenshot changes: it is the front page, not the reference.
+- **New/changed API route** (path, method, read-vs-write, auth/module gate): `docs/api.md`.
+  The API description must stay honest about what can write.
 - **New module, role default, or auth/sign-in behavior**: `docs/rbac.md`.
 - **New TX behavior, kind, state, transport, or safety rail**: `docs/tx.md`.
 
@@ -273,7 +274,7 @@ which build is deployed. One commit, one bump, in the same commit as the change.
       UI owner.
 - [ ] Every new toggle/threshold/credential is visible and editable in `/admin`.
 - [ ] Docs updated in this change (Rule 11): settings -> `docs/config.md`, pages/features and
-      API routes -> README, roles/auth -> `docs/rbac.md`, TX -> `docs/tx.md`. Every key/path
+      API routes -> `docs/features.md` and `docs/api.md`, roles/auth -> `docs/rbac.md`, TX -> `docs/tx.md`. Every key/path
       quoted in a doc exists verbatim in the code.
 - [ ] No em/en dashes: `grep -rlP "[\x{2013}\x{2014}]" src db config *.md` is clean.
 - [ ] Nothing transmits except through `tx_outbox` behind arm + safety rails; a fresh

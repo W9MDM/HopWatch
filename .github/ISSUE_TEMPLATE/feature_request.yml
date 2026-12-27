@@ -1,0 +1,16 @@
+name: Feature idea
+description: Something HopWatch should do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to find out or do?
+      description: The question about your mesh, or the job, before the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+      description: A page, a filter, a chart, an alert. Links to other tools that do it well are welcome.

@@ -5,9 +5,10 @@ import { useRouter } from "next/navigation";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { formatNodeId } from "../meshtastic/types.ts";
-import { buildNodeElement, DARK_TILES, DARK_ATTRIB } from "../lib/mapicons.ts";
+import { buildNodeElement } from "../lib/mapicons.ts";
 import { MapLegend } from "./MapLegend.tsx";
 import { cn } from "../lib/cn.ts";
+import { basemapStyle } from "../lib/basemap.ts";
 
 interface HNode {
   node_id: number; long_name: string | null; short_name: string | null; role: string | null;
@@ -52,10 +53,9 @@ export function HistoryMap({ tile, now, tz }: { tile: TileConfig; now: number; t
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const base = dark ? { url: tile.darkUrl ?? DARK_TILES, attribution: tile.darkAttribution ?? DARK_ATTRIB } : { url: tile.url, attribution: tile.attribution };
     const map = new maplibregl.Map({
       container: el,
-      style: { version: 8, sources: { base: { type: "raster", tiles: [base.url], tileSize: 256, attribution: base.attribution } }, layers: [{ id: "base", type: "raster", source: "base" }] },
+      style: basemapStyle(tile, dark),
       center: [0, 20], zoom: 1.6, attributionControl: { compact: true },
     });
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");

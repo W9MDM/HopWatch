@@ -153,9 +153,3 @@ export function buildNodeElement(opts: NodeMarkerOpts): HTMLDivElement {
   return el;
 }
 
-// Fallback dark basemap, used only when the configured dark provider is unavailable. Both the
-// light and dark providers are set in /admin/settings (see src/lib/maptiles.ts); these constants
-// are the last-resort default so a map still renders during a settings hiccup. CARTO now requires a
-// free API key on its raster tiles (?key=YOUR_KEY), so a fresh install should paste a keyed URL.
-export const DARK_TILES = "https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png";
-export const DARK_ATTRIB = "© OpenStreetMap © CARTO";

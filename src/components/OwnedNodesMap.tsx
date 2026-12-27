@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { buildNodeElement, DARK_TILES, DARK_ATTRIB, roleColor } from "../lib/mapicons.ts";
+import { buildNodeElement, roleColor } from "../lib/mapicons.ts";
 import { cn } from "../lib/cn.ts";
+import { basemapStyle } from "../lib/basemap.ts";
 
 export interface OwnedMapNode {
   id: number; name: string; node_id: string | null; role: string; owner_label: string | null;
@@ -33,11 +34,10 @@ export function OwnedNodesMap({ nodes, tile }: { nodes: OwnedMapNode[]; tile: Ti
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const base = dark ? { url: tile.darkUrl ?? DARK_TILES, attribution: tile.darkAttribution ?? DARK_ATTRIB } : { url: tile.url, attribution: tile.attribution };
     const first = placed[0];
     const map = new maplibregl.Map({
       container: el,
-      style: { version: 8, sources: { base: { type: "raster", tiles: [base.url], tileSize: 256, attribution: base.attribution } }, layers: [{ id: "base", type: "raster", source: "base" }] },
+      style: basemapStyle(tile, dark),
       center: first ? [first.lng!, first.lat!] : [0, 20],
       zoom: first ? 9 : 1.5,
       attributionControl: { compact: true },
