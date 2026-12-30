@@ -106,3 +106,8 @@ export function fromLocalMeters(x: number, y: number, ref: LatLon): LatLon {
   const lon = wrapLon(ref.lon + (x / (R_M * Math.cos(ref.lat * D2R))) * R2D);
   return { lat, lon };
 }
+
+/** How much higher (metres) the Earth's curve makes the ground at a point on a radio path, relative to a
+ * straight line between the ends. Uses the standard 4/3 Earth radius, because the air bends radio waves
+ * slightly downward. About 13 m in the middle of 30 km, and 53 m in the middle of 60 km. */
+export const earthBulgeM = (d1Km: number, d2Km: number): number => (1000 * Math.max(0, d1Km * d2Km)) / (2 * 6371 * (4 / 3));

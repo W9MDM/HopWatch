@@ -4,8 +4,7 @@ import { toMysqlUtc } from "./time.ts";
 // Ground-elevation sampling with a persistent cache. Terrain never changes, so a sampled point
 // is cached forever (migration 0065) and only genuine cache misses reach the upstream source.
 // Points are snapped to a ~11 m grid so overlapping paths (many links share one gateway) reuse
-// samples. USGS 3DEP is the default source: authoritative 1 m US data, no key, no quota, and a
-// whole profile returns in one request. Open-Elevation stays available for a self-hosted or
+// samples. USGS 3DEP is the default source: authoritative 1 m US data, no key and no quota. Open-Elevation stays available for a self-hosted or
 // non-US endpoint. Derived data per CLAUDE.md Rule 8: cached here, never merged into an
 // authoritative table.
 
@@ -19,6 +18,7 @@ const GRID = 10000; // 1e-4 deg, about 11 m
 const MIN_M = -500; // plausible ground band; anything outside is treated as no-data
 const MAX_M = 9000;
 const FETCH_TIMEOUT_MS = 20_000;
+const USGS_CHUNK = 32;
 
 export function normalizeSource(v: unknown): ElevationSource {
   return v === "open_elevation" ? "open_elevation" : "usgs_3dep";
@@ -82,7 +82,23 @@ async function fetchFromSource(
     });
     return j ? parseOpenElevation(j, pts.length) : new Array(pts.length).fill(null);
   }
-  // usgs_3dep: one getSamples request, multipoint geometry in [lon, lat] order.
+  // usgs_3dep, in pieces: the service times out on a long profile asked for in one go (128 points over
+  // 130 km never came back, 32 at a time does). A piece that fails leaves nulls, and the pieces that
+  // worked are cached, so a retry only asks for what is missing. Two at a time, to be polite.
+  const out: (number | null)[] = new Array(pts.length).fill(null);
+  const starts = Array.from({ length: Math.ceil(pts.length / USGS_CHUNK) }, (_, k) => k * USGS_CHUNK);
+  const next = async (): Promise<void> => {
+    for (let at = starts.shift(); at !== undefined; at = starts.shift()) {
+      const got = await fetchUsgs(pts.slice(at, at + USGS_CHUNK));
+      got.forEach((v, k) => { out[at! + k] = v; });
+    }
+  };
+  await Promise.all([next(), next()]);
+  return out;
+}
+
+// One getSamples request, multipoint geometry in [lon, lat] order.
+async function fetchUsgs(pts: { lat: number; lon: number }[]): Promise<(number | null)[]> {
   const geometry = JSON.stringify({ points: pts.map((p) => [p.lon, p.lat]), spatialReference: { wkid: 4326 } });
   const form = new URLSearchParams({
     geometry, geometryType: "esriGeometryMultipoint", returnFirstValueOnly: "true", f: "json",

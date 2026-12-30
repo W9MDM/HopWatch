@@ -263,7 +263,7 @@ Everything HopWatch does, in detail. For the short version and screenshots see t
   total direct/relayed, dupe rate (duplicate gateway copies), mean SNR, and a decode-error count;
   selectable 12h/24h/3d/7d window.
 - **RF / propagation:** link-budget validator (FSPL, Fresnel clearance, optional terrain from
-  USGS 3DEP elevation, cached per point), a **line-of-sight (LOS)** profile (the picked pair is
+  USGS 3DEP elevation, cached per point; every terrain check includes the Earth's curve), a **line-of-sight (LOS)** profile (the picked pair is
   encoded in the URL, so a comparison is a shareable link, with a Copy link button), a
   **terrain-vs-measured** overlay on the main `/map` (an opt-in layer, gated by the `link-budget`
   module, that draws each real direct link colored by whether the terrain profile and the measured
@@ -360,6 +360,13 @@ off-by-default flags include feeding estimates into the coverage heatmap.
   HopWatch alerts when one stops answering, comes back, reboots or refuses its token. Read-only: it
   never makes a repeater transmit or changes its settings. Admins also see the radio setup, address and
   last error. Set up in `/admin/settings`, MeshCore row. See [meshcore.md](meshcore.md).
+- **MeshCore links** (`/meshcore/links`, module `meshcore`): for each station, the radios it hears, how
+  strong they are, how many packets came from each, and whether the link got better or worse over the
+  last week. Each link has its own charts, and is compared with what terrain and the Earth's curve predict
+  when both ends share a position.
+- **MeshCore packets heard** (`/meshcore/packets`, module `meshcore`): every packet a reporting station
+  heard over the air, with its type, signal, relay count and the radio that signal belongs to. Contents
+  are never saved.
 - **Settings grouped by network:** `/admin/settings` has one row of tabs for HopWatch itself, one for
   Meshtastic and one for MeshCore, and the open tab says which network it changes. Sections inside a
   shared tab that only apply to one network carry a tag. The MeshCore pages have their own menu,

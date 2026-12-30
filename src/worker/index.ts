@@ -21,6 +21,7 @@ import { pullMeshcoreFromCoreScope } from "./meshcore.ts";
 import { maybeAnnounceMeshcore } from "./announce.ts";
 import { reconcileMeshcoreIngest } from "./meshcoreingest.ts";
 import { pollRepeaters } from "./mcrepeaters.ts";
+import { refreshLinkProfiles } from "./mclinkprofile.ts";
 import { updateRelays, detectFlapping, detectConflicts } from "./integrity.ts";
 import { computeBatteryForecasts } from "./battery.ts";
 import { runForwarding } from "./forwarding.ts";
@@ -168,6 +169,10 @@ async function main(): Promise<void> {
         const n = await refreshMeshcoreLinks(c);
         if (n) console.log(`[worker] computed ${n} MeshCore candidate link(s)`);
       });
+      await safe("meshcore-link-profiles", async () => {
+        const n = await refreshLinkProfiles(c);
+        if (n) console.log(`[worker] looked up terrain for ${n} MeshCore link(s)`);
+      });
       await safe("relays", updateRelays);
       await safe("flapping", detectFlapping);
       await safe("conflicts", async () => {
@@ -240,6 +245,10 @@ async function main(): Promise<void> {
     await safe("health-score", () => computeHealthScore(c));
     await safe("resilience", () => computeResilience(c));
     await safe("github-traffic", () => snapshotGithubTraffic(c));
+  });
+  void safe("meshcore-link-profiles(initial)", async () => {
+    const n = await refreshLinkProfiles(await effectiveConfig());
+    if (n) console.log(`[worker] looked up terrain for ${n} MeshCore link(s)`);
   });
   // One-off terrain compute for the candidate MeshCore backbone links, off the request path and
   // idempotent, so a fresh deploy fills meshcore_link without waiting for the 30 min slow loop.

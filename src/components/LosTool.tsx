@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { formatNodeId } from "../meshtastic/types.ts";
 
 interface Opt { node_id: number; name: string | null }
-interface Sample { d_km: number; ground_m: number; los_m: number; fresnel_bottom_m: number }
+interface Sample { d_km: number; ground_m: number; curve_m?: number; los_m: number; fresnel_bottom_m: number }
 interface Los {
   distance_km: number; fspl_db: number; fresnel_max_m: number; has_terrain: boolean;
   clearance_m: number | null; obstructed: boolean; a_ground_m: number | null; b_ground_m: number | null; samples: Sample[];
@@ -17,13 +17,13 @@ const sel = "h-9 rounded-md border border-line bg-raised px-3 text-[13px] text-i
 function CrossSection({ samples }: { samples: Sample[] }) {
   const W = 760, H = 280, pad = 32;
   const xs = samples.map((s) => s.d_km);
-  const ys = samples.flatMap((s) => [s.ground_m, s.los_m, s.fresnel_bottom_m]);
+  const ys = samples.flatMap((s) => [s.ground_m + (s.curve_m ?? 0), s.los_m, s.fresnel_bottom_m]);
   const xMax = Math.max(...xs, 0.001);
   const yMin = Math.min(...ys), yMax = Math.max(...ys);
   const yRange = yMax - yMin || 1;
   const px = (d: number) => pad + (d / xMax) * (W - 2 * pad);
   const py = (m: number) => H - pad - ((m - yMin) / yRange) * (H - 2 * pad);
-  const ground = samples.map((s) => `${px(s.d_km)},${py(s.ground_m)}`).join(" ");
+  const ground = samples.map((s) => `${px(s.d_km)},${py(s.ground_m + (s.curve_m ?? 0))}`).join(" ");
   const groundArea = `${pad},${H - pad} ${ground} ${W - pad},${H - pad}`;
   const los = samples.map((s) => `${px(s.d_km)},${py(s.los_m)}`).join(" ");
   const fresnel = samples.map((s) => `${px(s.d_km)},${py(s.fresnel_bottom_m)}`).join(" ");
@@ -135,7 +135,7 @@ export function LosTool({ nodes, initialA, initialB }: { nodes: Opt[]; initialA?
               <>
                 <CrossSection samples={los.samples} />
                 <p className="mt-2 text-[11px] text-ink-faint">
-                  Grey = terrain, red = line of sight between antenna tops ({res!.a.antenna_m} m / {res!.b.antenna_m} m AGL),
+                  Grey = terrain, raised by the Earth&apos;s curve, red = line of sight between antenna tops ({res!.a.antenna_m} m / {res!.b.antenna_m} m AGL),
                   dashed gold = bottom of the first Fresnel zone. Worst clearance {clearance == null ? "-" : `${clearance.toFixed(0)} m`}
                   {clearance != null && clearance < 0 ? " (terrain blocks the path)" : clearance != null ? " (clear)" : ""}.
                 </p>

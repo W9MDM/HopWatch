@@ -1,6 +1,6 @@
 import { query } from "../db/client.ts";
 import { toMysqlUtc } from "../lib/time.ts";
-import { fresnelRadiusM, fresnelMaxM } from "../lib/los.ts";
+import { fresnelMaxM, profileClearance, type LosSample } from "../lib/los.ts";
 import { fetchElevations, normalizeSource, type ElevationSource } from "../lib/elevation.ts";
 import type { HopWatchConfig } from "../config/schema.ts";
 
@@ -85,8 +85,6 @@ export async function computeLinkBudgets(cfg: HopWatchConfig): Promise<number> {
   return n;
 }
 
-interface Sample { d_km: number; ground_m: number; los_m: number; fresnel_bottom_m: number }
-
 // Sample the terrain profile along the path from the elevation source (USGS 3DEP by default,
 // cached by elevation.ts) and compute first-Fresnel-zone clearance. Best-effort: returns null
 // if the profile is incomplete.
@@ -96,7 +94,7 @@ async function sampleTerrain(
   antennaM: number,
   source: ElevationSource,
   url: string,
-): Promise<{ samples: Sample[]; clearance_m: number } | null> {
+): Promise<{ samples: LosSample[]; clearance_m: number } | null> {
   const N = 24;
   const points = Array.from({ length: N + 1 }, (_, i) => {
     const f = i / N;
@@ -106,22 +104,6 @@ async function sampleTerrain(
   if (elevRaw.length !== N + 1 || elevRaw.some((e) => e == null)) return null;
   const elev = elevRaw as number[];
 
-  const g0 = elev[0]! + antennaM;
-  const gN = elev[N]! + antennaM;
-  const fGHz = FREQ_MHZ / 1000;
-  const samples: Sample[] = [];
-  let clearance = Infinity;
-  for (let i = 0; i <= N; i++) {
-    const f = i / N;
-    const dKm = distanceKm * f;
-    const los = g0 + (gN - g0) * f; // straight line between antenna tops
-    const d1 = dKm;
-    const d2 = distanceKm - dKm;
-    const r = fresnelRadiusM(d1, d2, distanceKm, fGHz);
-    const bottom = los - r;
-    const ground = elev[i]!;
-    samples.push({ d_km: dKm, ground_m: ground, los_m: los, fresnel_bottom_m: bottom });
-    if (i > 0 && i < N) clearance = Math.min(clearance, bottom - ground); // negative = obstructed
-  }
-  return { samples, clearance_m: Number.isFinite(clearance) ? clearance : 0 };
+  const { samples, clearance_m } = profileClearance(elev, distanceKm, antennaM, antennaM, FREQ_MHZ / 1000);
+  return { samples, clearance_m: clearance_m ?? 0 };
 }

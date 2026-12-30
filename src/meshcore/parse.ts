@@ -47,7 +47,7 @@ export function parsePacketHeader(b: number): MeshCorePacketHeader {
  *  relays reads 0x82 followed by 6 path bytes. Skipping the wrong number of bytes leaves path
  *  bytes on the front of the payload, which breaks the advert signature.
  */
-export function stripPacketWrapper(packet: Buffer): { header: MeshCorePacketHeader; payload: Buffer; hop_count: number; path_hash_size: number } {
+export function stripPacketWrapper(packet: Buffer): { header: MeshCorePacketHeader; payload: Buffer; hop_count: number; path_hash_size: number; path_len: number; path: Buffer } {
   if (packet.length < 2) throw new Error("packet too short to have a header");
   const header = parsePacketHeader(packet[0]!);
   let off = 1;
@@ -60,9 +60,10 @@ export function stripPacketWrapper(packet: Buffer): { header: MeshCorePacketHead
   if (hashSize === 4) throw new Error("path_len uses the reserved hash-size code 3");
   const pathBytes = hashSize * hopCount;
   if (pathBytes > MAX_PATH_SIZE) throw new Error(`path of ${pathBytes} bytes exceeds MAX_PATH_SIZE`);
+  const path = packet.subarray(off, off + pathBytes);
   off += pathBytes;
   if (packet.length <= off) throw new Error("packet truncated before payload");
-  return { header, payload: packet.subarray(off), hop_count: hopCount, path_hash_size: hashSize };
+  return { header, payload: packet.subarray(off), hop_count: hopCount, path_hash_size: hashSize, path_len: pathLen, path };
 }
 
 /**

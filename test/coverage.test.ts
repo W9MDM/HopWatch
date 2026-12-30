@@ -122,3 +122,20 @@ test("fresnel radius degenerates safely instead of returning NaN", async () => {
   // A negative product (bad inputs) must clamp, not produce NaN through sqrt.
   assert.ok(Number.isFinite(fresnelRadiusM(-5, 5, 10, 0.915)));
 });
+
+test("terrain clearance counts the Earth's curve, on every path that checks it", async () => {
+  const { profileClearance, fresnelMaxM } = await import("../src/lib/los.ts");
+  const { earthBulgeM } = await import("../src/lib/geo.ts");
+  assert.ok(Math.abs(earthBulgeM(15, 15) - 13.2) < 0.1 && Math.abs(earthBulgeM(30, 30) - 53) < 0.2);
+  // Flat ground, 100 m towers, 50 km: clear of a flat Earth by 100 m less the Fresnel zone, and not of a round one.
+  const flat = new Array<number>(25).fill(200);
+  const { clearance_m, samples } = profileClearance(flat, 50, 100, 100, 0.915);
+  assert.ok(Math.abs(clearance_m! - (100 - fresnelMaxM(50, 0.915) - earthBulgeM(25, 25))) < 1e-9);
+  assert.ok(clearance_m! < 0 && 100 - fresnelMaxM(50, 0.915) > 35);
+  assert.equal(samples[12]!.ground_m, 200, "the real elevation is still reported");
+  assert.equal(samples[0]!.curve_m, 0);
+  // Raising both towers by H adds exactly H, which the tower map relies on.
+  assert.ok(Math.abs(profileClearance(flat, 50, 130, 130, 0.915).clearance_m! - clearance_m! - 30) < 1e-9);
+  const { readFileSync } = await import("node:fs");
+  for (const f of ["src/lib/los.ts", "src/worker/linkbudget.ts"]) assert.match(readFileSync(new URL(`../${f}`, import.meta.url), "utf8"), /profileClearance\(elev/);
+});

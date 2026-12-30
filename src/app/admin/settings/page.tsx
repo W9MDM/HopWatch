@@ -20,6 +20,7 @@ import { GeneralSettingsManager, type GeneralSettings } from "../../../component
 import { SitePopupManager } from "../../../components/SitePopupManager.tsx";
 import { MuteNodesManager } from "../../../components/MuteNodesManager.tsx";
 import { MeshCoreManager } from "../../../components/MeshCoreManager.tsx";
+import { predictSettings } from "../../../meshcore/predict.ts";
 import { McRepeatersManager } from "../../../components/McRepeatersManager.tsx";
 import type { PopupConfig } from "../../../lib/popupmd.ts";
 import { ConfigBackupManager } from "../../../components/ConfigBackupManager.tsx";
@@ -79,13 +80,14 @@ export default async function AdminSettingsPage({ searchParams }: { searchParams
   let meshcoreConfig = {
     enabled: false,
     corescope: { enabled: false, url: "http://127.0.0.1:3200", poll_seconds: 30, sources: [] as { id: string; name: string; url: string; enabled: boolean }[] },
-    ingest: { enabled: false, broker_url: "mqtt://127.0.0.1:1883", topic_filter: "meshcore/#" },
+    ingest: { enabled: false, broker_url: "mqtt://127.0.0.1:1883", topic_filter: "meshcore/#", store_packets: true, packet_days: 365 },
     announce: {
       enabled: false, armed: false, dry_run: true,
       name: "HopWatch Ingest", lat: 41.617236745149356, lon: -87.19006780585231, interval_seconds: 300,
       broker_url: "mqtt://127.0.0.1:1883", iata: "VPZ", topic: "",
     },
     bridge: { enabled: false, armed: false },
+    predict: predictSettings(null),
   };
   let meshcoreNodeCount = 0;
   try {
@@ -213,6 +215,8 @@ export default async function AdminSettingsPage({ searchParams }: { searchParams
         enabled: Boolean((eff as any).meshcore?.ingest?.enabled),
         broker_url: String((eff as any).meshcore?.ingest?.broker_url ?? meshcoreConfig.ingest.broker_url),
         topic_filter: String((eff as any).meshcore?.ingest?.topic_filter ?? meshcoreConfig.ingest.topic_filter),
+        store_packets: eff.meshcore.ingest.store_packets,
+        packet_days: eff.meshcore.ingest.packet_days,
       },
       announce: {
         enabled: Boolean((eff as any).meshcore?.announce?.enabled),
@@ -230,6 +234,7 @@ export default async function AdminSettingsPage({ searchParams }: { searchParams
         enabled: Boolean((eff as any).meshcore?.bridge?.enabled),
         armed: Boolean((eff as any).meshcore?.bridge?.armed),
       },
+      predict: predictSettings(eff.meshcore.predict),
     };
     try {
       const { query: q } = await import("../../../db/client.ts");

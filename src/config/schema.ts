@@ -987,6 +987,10 @@ export const configSchema = z.object({
           enabled: z.boolean().default(false),
           broker_url: z.string().default("mqtt://127.0.0.1:1883"),
           topic_filter: z.string().default("meshcore/#"),
+          // Keep every packet a station heard over the air, with its signal and route. Contents are
+          // never kept. Turning it off still updates the node list.
+          store_packets: z.boolean().default(true),
+          packet_days: z.number().int().min(1).max(1095).default(365),
         })
         .prefault({}),
       announce: z
@@ -1022,6 +1026,17 @@ export const configSchema = z.object({
         .object({
           enabled: z.boolean().default(false),
           armed: z.boolean().default(false),
+        })
+        .prefault({}),
+      // What the link predictions assume about both ends, since adverts do not say. Ranges are enforced
+      // in src/meshcore/predict.ts.
+      predict: z
+        .object({
+          tx_power_dbm: z.number().min(0).max(37).default(22),
+          antenna_gain_dbi: z.number().min(-10).max(20).default(3),
+          antenna_height_m: z.number().min(1).max(500).default(10),
+          noise_floor_dbm: z.number().min(-130).max(-60).default(-117),
+          freq_mhz: z.number().min(100).max(3000).default(910.525),
         })
         .prefault({}),
       // Attached repeaters: OpenHop repeaters HopWatch polls read-only for their own health. The

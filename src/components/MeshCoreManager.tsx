@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { PredictSettings } from "../meshcore/predict.ts";
 
 const inputCls = "h-9 w-full rounded-md border border-line bg-raised px-3 text-[13px] text-ink focus:border-accent focus:outline-none";
 
@@ -9,13 +10,14 @@ interface McCoreScopeSource { id: string; name: string; url: string; enabled: bo
 interface McConfig {
   enabled: boolean;
   corescope: { enabled: boolean; url: string; poll_seconds: number; sources?: McCoreScopeSource[] };
-  ingest: { enabled: boolean; broker_url: string; topic_filter: string };
+  ingest: { enabled: boolean; broker_url: string; topic_filter: string; store_packets: boolean; packet_days: number };
   announce: {
     enabled: boolean; armed: boolean; dry_run: boolean;
     name: string; lat: number; lon: number; interval_seconds: number;
     broker_url: string; iata: string; topic: string;
   };
   bridge: { enabled: boolean; armed: boolean };
+  predict: PredictSettings;
 }
 
 interface AnnounceLogRow {
@@ -128,6 +130,15 @@ export function MeshCoreManager({ initial, initialNodeCount }: { initial: McConf
             <input value={c.ingest.topic_filter} disabled={!c.ingest.enabled}
                    onChange={(e) => set("ingest", { topic_filter: e.target.value })}
                    className={inputCls} placeholder="meshcore/#" /></label>
+          <label className="flex items-center gap-2 self-end pb-2 text-[13px] text-ink">
+            <input type="checkbox" checked={c.ingest.store_packets} disabled={!c.ingest.enabled}
+                   onChange={(e) => set("ingest", { store_packets: e.target.checked })} />
+            Save which station heard each packet, and how well
+          </label>
+          <label className="space-y-1"><span className="block stat-label">Keep saved packets for (days)</span>
+            <input type="number" min={1} max={1095} value={c.ingest.packet_days} disabled={!c.ingest.enabled || !c.ingest.store_packets}
+                   onChange={(e) => set("ingest", { packet_days: Math.min(1095, Math.max(1, Math.round(Number(e.target.value)) || 365)) })}
+                   className={inputCls} /></label>
         </div>
       </fieldset>
 
@@ -184,6 +195,18 @@ export function MeshCoreManager({ initial, initialNodeCount }: { initial: McConf
                    className={inputCls} placeholder="" /></label>
         </div>
         <AnnounceOps enabled={c.enabled} />
+      </fieldset>
+
+      <fieldset className="space-y-3 rounded-md border border-line p-3">
+        <legend className="px-1 text-[12px] text-ink-faint">Link predictions</legend>
+        <p className="text-[12px] text-ink-faint">What the Links page assumes about both ends when it predicts a link from terrain. Adverts do not say, so use what is typical in your area.</p>
+        <div className="grid gap-3 sm:grid-cols-5">
+          {([["tx_power_dbm", "Transmit power (dBm)", 0, 37], ["antenna_gain_dbi", "Antenna gain (dBi)", -10, 20], ["antenna_height_m", "Antenna height (m)", 1, 500], ["noise_floor_dbm", "Noise floor (dBm)", -130, -60], ["freq_mhz", "Frequency (MHz)", 100, 3000]] as const).map(([k, label, min, max]) => (
+            <label key={k} className="space-y-1"><span className="block stat-label">{label}</span>
+              <input type="number" step="any" min={min} max={max} value={c.predict[k]} className={inputCls}
+                     onChange={(e) => set("predict", { [k]: Number(e.target.value) })} /></label>
+          ))}
+        </div>
       </fieldset>
 
       <div className="flex items-center gap-3">

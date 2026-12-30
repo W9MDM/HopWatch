@@ -552,6 +552,8 @@ follow-up commits.
 | `meshcore.ingest.enabled` | `false` | Subscribe to a MeshCore MQTT broker and decode the Dutch-MeshCore JSON envelopes peers publish on `meshcore/#`. Each verified ADVERT upserts an `mc_node` row with `source=mqtt`. Idempotent; reader-only. |
 | `meshcore.ingest.broker_url` | `"mqtt://127.0.0.1:1883"` | Broker to subscribe to. Point at a peer MeshCore broker (ChiMesh, OKIMesh, DutchMeshCore, ...) to federate their nodes into HopWatch. |
 | `meshcore.ingest.topic_filter` | `"meshcore/#"` | MQTT topic filter for the subscription. The default matches the MeshCore convention. |
+| `meshcore.ingest.store_packets` | `true` | Save every packet a station heard over the air: type, station, signal, relays. Contents are never saved. Off = only the node list is updated. |
+| `meshcore.ingest.packet_days` | `365` | How long to keep saved packets (1 to 1095). |
 | `meshcore.announce.enabled` | `false` | Enable the MQTT-only "ingest identity" advert. Does not transmit on RF. |
 | `meshcore.announce.armed` | `false` | Hard arm gate (Rule 2). `enabled` sets up the schedule, `armed` is what actually publishes. Disarming is the kill switch. |
 | `meshcore.announce.dry_run` | `true` | Compose and log the advert but do not publish. An un-armed announce is ALWAYS a dry run regardless of this flag; set `armed=true` and `dry_run=false` to publish for real. |
@@ -564,6 +566,8 @@ follow-up commits.
 | `meshcore.announce.topic` | `""` | Explicit topic override. Empty uses the IATA + pubkey default. Set when a peer broker uses a different topic convention. |
 | `meshcore.bridge.enabled` | `false` | Enable a MeshCore-side federation bridge between configured peer brokers. |
 | `meshcore.bridge.armed` | `false` | Hard arm gate; same pattern as `announce.armed`. |
+| `meshcore.predict.tx_power_dbm` / `.antenna_gain_dbi` / `.antenna_height_m` | `22` / `3` / `10` | What link predictions assume about both ends, since adverts do not say. |
+| `meshcore.predict.noise_floor_dbm` / `.freq_mhz` | `-117` / `910.525` | Noise floor used to turn a predicted signal into an SNR, and the frequency. |
 | `meshcore.repeaters.poll_seconds` | `60` | How often each attached repeater is asked how it is doing (30 to 3600). |
 | `meshcore.repeaters.down_after` | `3` | Failed checks in a row before a repeater counts as not answering, which is also when the alert goes out (1 to 60). |
 | `meshcore.repeaters.alerts` | `true` | Alert when a repeater stops answering, comes back, reboots, or refuses its token. Goes to the operational alert targets (`alerts.ops`, falling back to `alerts.delivery`), never over a mesh. |

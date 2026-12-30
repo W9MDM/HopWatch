@@ -1,4 +1,4 @@
-import { haversineKm } from "./geo.ts";
+import { earthBulgeM, haversineKm } from "./geo.ts";
 import { fetchElevations, normalizeSource, type ElevationSource } from "./elevation.ts";
 
 /**
@@ -28,7 +28,9 @@ export function fresnelMaxM(totalKm: number, fGHz: number): number {
 // elevation dataset along the great circle, draws the antenna-to-antenna LOS line and the
 // bottom of the first Fresnel zone, and reports the worst clearance (negative = obstructed).
 
-export interface LosSample { d_km: number; ground_m: number; los_m: number; fresnel_bottom_m: number }
+/** `ground_m` is the real elevation. `curve_m` is what the Earth's curve adds to it: draw and compare the
+ * two together against `los_m`. */
+export interface LosSample { d_km: number; ground_m: number; curve_m: number; los_m: number; fresnel_bottom_m: number }
 export interface LosResult {
   distance_km: number;
   fspl_db: number;          // free-space path loss at this distance/frequency
@@ -39,6 +41,28 @@ export interface LosResult {
   a_ground_m: number | null;
   b_ground_m: number | null;
   samples: LosSample[];
+}
+
+/**
+ * Clearance along an evenly spaced elevation profile (ends included): the least room between the bottom
+ * of the first Fresnel zone and the ground, with the Earth's curve added to the ground. Negative means
+ * blocked. Shared by every terrain check, so none of them can forget the curve again.
+ */
+export function profileClearance(elev: number[], distanceKm: number, antennaA: number, antennaB: number, fGHz: number): { samples: LosSample[]; clearance_m: number | null } {
+  const N = elev.length - 1;
+  const g0 = elev[0]! + antennaA, gN = elev[N]! + antennaB;
+  const samples: LosSample[] = [];
+  let clearance = Infinity;
+  for (let i = 0; i <= N; i++) {
+    const f = i / N;
+    const dKm = distanceKm * f;
+    const los = g0 + (gN - g0) * f;
+    const bottom = los - fresnelRadiusM(dKm, distanceKm - dKm, distanceKm, fGHz);
+    const curve = earthBulgeM(dKm, distanceKm - dKm);
+    samples.push({ d_km: dKm, ground_m: elev[i]!, curve_m: curve, los_m: los, fresnel_bottom_m: bottom });
+    if (i > 0 && i < N) clearance = Math.min(clearance, bottom - (elev[i]! + curve));
+  }
+  return { samples, clearance_m: Number.isFinite(clearance) ? clearance : null };
 }
 
 interface Endpoint { lat: number; lon: number; antennaM: number }
@@ -72,19 +96,6 @@ export async function computeLos(
   if (elevRaw.length !== N + 1 || elevRaw.some((e) => e == null)) return base;
   const elev = elevRaw as number[];
 
-  const g0 = elev[0]! + a.antennaM;
-  const gN = elev[N]! + b.antennaM;
-  const samples: LosSample[] = [];
-  let clearance = Infinity;
-  for (let i = 0; i <= N; i++) {
-    const f = i / N;
-    const dKm = d * f;
-    const los = g0 + (gN - g0) * f;
-    const r = fresnelRadiusM(dKm, d - dKm, d, fGHz);
-    const bottom = los - r;
-    samples.push({ d_km: dKm, ground_m: elev[i]!, los_m: los, fresnel_bottom_m: bottom });
-    if (i > 0 && i < N) clearance = Math.min(clearance, bottom - elev[i]!);
-  }
-  const clear = Number.isFinite(clearance) ? clearance : null;
+  const { samples, clearance_m: clear } = profileClearance(elev, d, a.antennaM, b.antennaM, fGHz);
   return { ...base, has_terrain: true, clearance_m: clear, obstructed: clear !== null && clear < 0, a_ground_m: elev[0]!, b_ground_m: elev[N]!, samples };
 }

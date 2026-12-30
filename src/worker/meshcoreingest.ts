@@ -3,14 +3,14 @@ import type { HopWatchConfig } from "../config/schema.ts";
 import { query } from "../db/client.ts";
 import { toMysqlUtc } from "../lib/time.ts";
 import { isPlausibleLatLon } from "../lib/geo.ts";
-import { parseMeshcorePacket } from "../meshcore/parse.ts";
+import type { ParsedAdvert } from "../meshcore/parse.ts";
+import { readMessage } from "../meshcore/reception.ts";
+import { storeReception } from "../db/mcpackets.ts";
 import { identityPubkeyHex } from "../meshcore/identity.ts";
 
-// Phase 2: native MeshCore MQTT subscriber. Connects to a configured broker, subscribes to the
-// MeshCore topic tree, decodes the Dutch-MeshCore JSON envelope that wraps the raw MeshCore
-// packet, parses the packet, and upserts into mc_node. For Phase 2 we only handle ADVERTs
-// (which carry node identity); other payload types are counted and dropped. Other packet
-// kinds (mc_packet / mc_reception rows) land in Phase 2b.
+// Native MeshCore MQTT subscriber. Connects to a configured broker, subscribes to the MeshCore topic
+// tree and reads the JSON envelope around each raw packet (src/meshcore/reception.ts). Adverts update
+// mc_node; every packet a station heard over the air is stored in mc_packet / mc_reception.
 //
 // Follows Rule 5 (processes talk only through the DB) and Rule 1 (settings in DB). The worker
 // owns the connection and reconfigures on settings-rev change by stopping and re-opening.
@@ -19,6 +19,7 @@ interface IngestConfig {
   enabled?: boolean;
   broker_url?: string;
   topic_filter?: string;
+  store_packets?: boolean;
 }
 
 function ingestCfg(cfg: HopWatchConfig): IngestConfig | null {
@@ -39,6 +40,10 @@ let ingested = 0;
 let signatureInvalid = 0;
 let parseErrors = 0;
 let selfEchoes = 0;
+let stored = 0;
+let storeErrors = 0;
+let lastStoreErrorLog = 0;
+let storePackets = true; // refreshed from settings on every reconcile
 
 /** Compact slug for an MQTT broker URL. Uses the hostname (plus a non-default port suffix) so the
  *  source_id tag stays readable and fits the VARCHAR(64) column without the schema noise. */
@@ -54,25 +59,7 @@ function brokerSlugFor(url: string): string {
   }
 }
 
-interface DutchEnvelope {
-  origin?: string;
-  origin_id?: string;
-  timestamp?: string | number;
-  type?: string;
-  raw?: string;   // hex
-  data?: string;  // hex (Dutch 'raw' topic calls it 'data')
-  SNR?: string | number;
-  RSSI?: string | number;
-}
-
-/** Extract the hex packet from a Dutch-MeshCore envelope. Accepts either `raw` or `data`. */
-function envelopeHex(env: DutchEnvelope): string | null {
-  const h = (env.raw ?? env.data ?? "").toString();
-  return /^[0-9a-fA-F]+$/.test(h) && h.length >= 4 && h.length % 2 === 0 ? h : null;
-}
-
-async function upsertFromAdvert(advert: ReturnType<typeof parseMeshcorePacket>["advert"]): Promise<void> {
-  if (!advert) return;
+async function upsertFromAdvert(advert: ParsedAdvert): Promise<void> {
   if (!advert.signature_valid) { signatureInvalid++; return; }
   // Drop our own ingest-identity advert bouncing back off the local broker. Writing a self-echo row
   // would clutter the map and show up as a bogus MeshCore source toggle (seen as "mqtt://..." in
@@ -112,29 +99,29 @@ async function upsertFromAdvert(advert: ReturnType<typeof parseMeshcorePacket>["
 }
 
 /** Process one MQTT message. Tolerates envelopes we do not understand (just counted). */
-async function handleMessage(_topic: string, payload: Buffer): Promise<void> {
+async function handleMessage(topic: string, payload: Buffer): Promise<void> {
   received++;
-  let env: DutchEnvelope;
+  let env: Record<string, unknown>;
   try {
-    env = JSON.parse(payload.toString("utf8")) as DutchEnvelope;
+    const v: unknown = JSON.parse(payload.toString("utf8"));
+    if (!v || typeof v !== "object" || Array.isArray(v)) return;
+    env = v as Record<string, unknown>;
   } catch {
     parseErrors++;
     return;
   }
-  const hex = envelopeHex(env);
-  if (!hex) return;
-  let pkt: Buffer;
+  const m = readMessage(topic, env, Date.now());
+  if (!m.ok && m.reason === "bad_packet") parseErrors++;
   try {
-    pkt = Buffer.from(hex, "hex");
-  } catch {
-    parseErrors++;
-    return;
-  }
-  try {
-    const { advert } = parseMeshcorePacket(pkt);
-    if (advert) await upsertFromAdvert(advert);
-  } catch {
-    parseErrors++;
+    if (m.advert) await upsertFromAdvert(m.advert);
+    if (m.ok && storePackets && await storeReception(m.rx)) stored++;
+  } catch (e) {
+    // One line a minute at most: a database outage would otherwise log every packet.
+    storeErrors++;
+    if (Date.now() - lastStoreErrorLog > 60_000) {
+      lastStoreErrorLog = Date.now();
+      console.error(`[worker] meshcore ingest failed to store a packet (${storeErrors} so far): ${(e as Error).message}`);
+    }
   }
 }
 
@@ -154,6 +141,7 @@ async function close(): Promise<void> {
 export async function reconcileMeshcoreIngest(cfg: HopWatchConfig): Promise<string | null> {
   const ing = ingestCfg(cfg);
   if (!ing?.enabled) { if (client) await close(); return null; }
+  storePackets = ing.store_packets !== false;
   const brokerUrl = String(ing.broker_url || "mqtt://127.0.0.1:1883");
   const topicFilter = String(ing.topic_filter || "meshcore/#");
 
@@ -184,7 +172,7 @@ export async function reconcileMeshcoreIngest(cfg: HopWatchConfig): Promise<stri
 }
 
 /** Stats snapshot for the admin UI. */
-export function meshcoreIngestStats(): { connected: boolean; broker_url: string; topic_filter: string; received: number; ingested: number; signature_invalid: number; parse_errors: number; self_echoes: number } {
+export function meshcoreIngestStats(): { connected: boolean; broker_url: string; topic_filter: string; received: number; ingested: number; signature_invalid: number; parse_errors: number; self_echoes: number; stored: number } {
   return {
     connected: !!(client && client.connected),
     broker_url: openedUrl,
@@ -194,5 +182,6 @@ export function meshcoreIngestStats(): { connected: boolean; broker_url: string;
     signature_invalid: signatureInvalid,
     parse_errors: parseErrors,
     self_echoes: selfEchoes,
+    stored,
   };
 }

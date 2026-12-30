@@ -71,6 +71,38 @@ What it does with them:
 - Only nodes heard with no relay in between are listed as neighbors, because the signal of a relayed
   advert describes the last hop, not the sender (Rule 4).
 
+## Packets heard
+
+With `meshcore.ingest.store_packets` on, HopWatch saves which station heard each packet and how well.
+The rules are in `src/meshcore/reception.ts`:
+
+- **Only what was heard over the air.** Stations also publish what they send: some as `direction: tx`,
+  OpenHop as `rx` with a signal of 0. Both are skipped.
+- **The signal belongs to the last relay,** or to the sender if there was none. It is saved as `via_hash`,
+  the first 1 to 3 bytes of that relay's key. A name is shown only when one known repeater matches.
+- **Relays are known for flood packets and zero-hop adverts only.** On other direct routes the path lists the
+  hops still to come.
+- **The sender is known for adverts only,** and only when the signature checks out.
+- **Contents are never saved,** encrypted or not.
+- A station's clock is used when it is within 10 minutes of ours, otherwise the arrival time is.
+
+## Links
+
+`/meshcore/links` groups saved receptions by station and by the radio whose signal was measured
+(`src/meshcore/links.ts`):
+
+- A relay is named, and its short and long hashes are joined, only when one known repeater matches.
+- One-byte hashes are shared by many nodes, so they are listed apart with a likely name and never added in.
+- Quality compares average SNR with the weakest a radio can decode at SF7, -7.5 dB: strong is 10 dB or
+  more above it, fair is 4 to 10, at the edge is less.
+- Better or worse compares the last 7 days with the 7 before. It needs 20 packets in each and a change of
+  at least 2 dB.
+- Predictions (`src/meshcore/predict.ts`) are free-space loss plus ITU-R P.526 Bullington diffraction over
+  the USGS ground profile on a 4/3-radius Earth. Both ends are assumed to match `meshcore.predict.*`.
+  Buildings, trees and weather are ignored, and scatter or ducting can beat it on long paths, so only gaps
+  over 10 dB are called better or worse.
+- Packets too weak to decode are never seen, so a poor link's average looks better than it is.
+
 ## Schema
 
 All MeshCore tables are prefixed `mc_` and live in their own migration
@@ -79,17 +111,14 @@ Meshtastic tables; the map joins them at query time via a union view.
 
 - `mc_node`  (pubkey PK, name, role, lat/lon with provenance, first_seen,
   last_heard, source enum)
-- `mc_packet` (packet_id PK, sender_pubkey, kind, first_seen_at, hop_limit)
-- `mc_reception` (packet_id + rx_gateway_pubkey + rx_time, rssi, snr, hops,
-  transport, broker_id)
+- `mc_packet` (one row per packet, keyed by MeshCore's own packet hash), `mc_reception` (one row per copy a
+  station heard) and `mc_observer` (the stations). Migrations 0083, 0084
 - `mc_repeater` (attached repeaters: name, address, encrypted token), with `mc_repeater_status`,
   `mc_repeater_sample`, `mc_repeater_neighbor` and `mc_repeater_event` (migration 0082)
 - `mc_broker` (id, name, kind enum {local, corescope, mqtt, chimesh, okimesh,
   peer}, host, port, tls, encrypted auth blob, armed, created_at)
 
-Partition keys on receptions and packets mirror the Meshtastic tables so the
-map query stays cheap (per memory: joins without the partition key
-full-scanned the dashboard).
+These are not partitioned: MeshCore is quiet enough that an indexed delete by age is enough.
 
 ## Settings (DB only, per Rule 1)
 
@@ -227,8 +256,7 @@ Shared localStorage keys add:
   `timestamp`, `type`, `direction`, `raw` hex, plus SNR/RSSI/score/path
   placeholders), published to `meshcore/<IATA>/<PUBKEY>/packets`.
 
-- **Phase 4 (shipped):** attached repeaters, above. Next: store packets and receptions
-  (`mc_packet`, `mc_reception`) to compare measured links with the terrain predictions.
+- **Phase 4 (shipped):** attached repeaters, packets heard, links and link predictions, above.
 
 ## What this does not do
 
