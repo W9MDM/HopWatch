@@ -46,7 +46,7 @@ module by longest-prefix match. Current keys:
 
 A few pages need a second module because they show another module's data: `/nodes/{id}/packets` (a
 per-node packet log) needs `packets` as well as `nodes`; the MeshCore overlay on `/map` needs
-`meshcore` as well as `map`; `/mesh-core-maybe` needs `meshcore`; and `/my-reach` needs `owned`.
+`meshcore` as well as `map`; `/mesh-core-maybe` and `/corescope` need `meshcore`; and `/my-reach` needs `owned`.
 
 ## Seeded roles
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { NetworkTag } from "./NetworkTag.tsx";
 
 interface Init { enabled: boolean; application_id: string; public_key: string; guild_id: string; has_token: boolean }
 
@@ -48,7 +49,7 @@ export function DiscordBotManager({ initial }: { initial: Init }) {
 
   return (
     <div className="card space-y-4">
-      <h2 className="eyebrow"><span className="eyebrow-bar" />Discord bot (slash commands)</h2>
+      <h2 className="eyebrow"><span className="eyebrow-bar" />Discord bot (slash commands)<NetworkTag network="meshtastic" /></h2>
       <p className="text-[12px] text-ink-faint">
         Serves slash commands (/reach, /node, /myreach, /status, /claim) over HTTP interactions, no persistent
         connection. Create an application at the Discord Developer Portal, paste its values here, then set the

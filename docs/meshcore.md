@@ -43,6 +43,34 @@ MeshCore nodes reach HopWatch through three sources, in order of priority:
    operator arms an explicit MeshCore bridge rule (same model as the Meshtastic
    MQTT bridge in docs/bridge.md).
 
+## Attached repeaters
+
+HopWatch can watch your own repeaters directly, not just what the mesh says about them. It works with
+repeaters that run [OpenHop](https://docs.openhop.dev), such as a Station G3 with a Raspberry Pi.
+
+1. Make sure the HopWatch server can reach the repeater's OpenHop dashboard, usually over a VPN.
+2. In that dashboard, open **Configuration**, **API Tokens** and create a token.
+3. In HopWatch, open `/admin/settings`, MeshCore row, **Attached repeaters**, then **Add repeater**.
+   Enter a name, the dashboard's address (`http://100.64.0.10:8000`) and the token, and use
+   **Test connection** before saving.
+4. For alerts, set a target under HopWatch, **Notifications**, **Operational alerts**.
+
+What it does with them:
+
+- The worker asks for `/api/stats` and `/api/hardware_stats` every `meshcore.repeaters.poll_seconds`.
+  Those two GETs are the only calls `src/meshcore/openhop.ts` can make. OpenHop tokens have no
+  read-only scope, so this limit is HopWatch's own; controlling a repeater is not supported.
+- The reply contains the repeater's whole configuration, including MQTT passwords, and its exact
+  location. HopWatch picks out the health fields by name and drops the rest. The raw reply is never
+  stored or logged.
+- The token is encrypted at rest, never returned by the API, and only sent to the address it was
+  entered for: changing the address means entering the token again.
+- "Not answering" means HopWatch could not reach it. The radio may still be working behind a dead VPN.
+- A reboot and an OpenHop restart are told apart by comparing both uptimes with the time since the
+  last check.
+- Only nodes heard with no relay in between are listed as neighbors, because the signal of a relayed
+  advert describes the last hop, not the sender (Rule 4).
+
 ## Schema
 
 All MeshCore tables are prefixed `mc_` and live in their own migration
@@ -54,6 +82,8 @@ Meshtastic tables; the map joins them at query time via a union view.
 - `mc_packet` (packet_id PK, sender_pubkey, kind, first_seen_at, hop_limit)
 - `mc_reception` (packet_id + rx_gateway_pubkey + rx_time, rssi, snr, hops,
   transport, broker_id)
+- `mc_repeater` (attached repeaters: name, address, encrypted token), with `mc_repeater_status`,
+  `mc_repeater_sample`, `mc_repeater_neighbor` and `mc_repeater_event` (migration 0082)
 - `mc_broker` (id, name, kind enum {local, corescope, mqtt, chimesh, okimesh,
   peer}, host, port, tls, encrypted auth blob, armed, created_at)
 
@@ -94,7 +124,7 @@ Everything above is editable at `/admin/meshcore`. No new env vars (Rule 1).
 
 ## RBAC
 
-New module key `meshcore` (category: `rf`), paths `["/meshcore"]`. Anonymous
+New module key `meshcore` (category: `rf`), paths `["/meshcore", "/mesh-core-maybe", "/corescope"]`. Anonymous
 read is per-module (as with `link-budget`): operators can keep MeshCore
 visible to visitors or hide it until a role is granted. Admin control for
 brokers, bridge, and announce lives under the existing `admin` module.
@@ -133,6 +163,10 @@ Shared localStorage keys add:
 - `GET /api/v1/mc/nodes` returns MeshCore nodes (public read, gated by the
   `meshcore` module). Shape mirrors `/api/v1/nodes` where fields overlap, with
   `network: "meshcore"` and `pubkey` instead of numeric node id.
+- `GET /api/v1/mc/repeaters` and `GET /api/v1/mc/repeaters/:id?hours=` return the health of the
+  attached repeaters (public read, `meshcore` module), without addresses, errors or radio setup.
+- `GET/POST/DELETE /api/v1/admin/meshcore/repeaters` manages them. POST takes `action`: `save`,
+  `test` or `settings`.
 - `GET /api/v1/admin/meshcore` returns the full `meshcore.*` config (secrets
   reported as `has_auth: true/false`).
 - `POST /api/v1/admin/meshcore` persists via `saveOverrides` + `bumpRev`
@@ -192,6 +226,9 @@ Shared localStorage keys add:
   envelope is JSON in the Dutch-MeshCore convention (`origin`, `origin_id`,
   `timestamp`, `type`, `direction`, `raw` hex, plus SNR/RSSI/score/path
   placeholders), published to `meshcore/<IATA>/<PUBKEY>/packets`.
+
+- **Phase 4 (shipped):** attached repeaters, above. Next: store packets and receptions
+  (`mc_packet`, `mc_reception`) to compare measured links with the terrain predictions.
 
 ## What this does not do
 

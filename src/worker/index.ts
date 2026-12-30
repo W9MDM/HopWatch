@@ -20,6 +20,7 @@ import { refreshMeshcoreLinks } from "./meshcorelink.ts";
 import { pullMeshcoreFromCoreScope } from "./meshcore.ts";
 import { maybeAnnounceMeshcore } from "./announce.ts";
 import { reconcileMeshcoreIngest } from "./meshcoreingest.ts";
+import { pollRepeaters } from "./mcrepeaters.ts";
 import { updateRelays, detectFlapping, detectConflicts } from "./integrity.ts";
 import { computeBatteryForecasts } from "./battery.ts";
 import { runForwarding } from "./forwarding.ts";
@@ -224,9 +225,14 @@ async function main(): Promise<void> {
       if (n) console.log(`[worker] tx processed ${n} outbox row(s)`);
   }));
 
+  // Attached MeshCore repeaters. Its own loop so a slow rollup cannot delay an outage alert; each
+  // repeater is polled on meshcore.repeaters.poll_seconds. No-op until an admin attaches one.
+  const repeaterLoop = guardedInterval(15_000, () => safe("meshcore-repeaters", async () => { await pollRepeaters(await effectiveConfig()); }));
+
   // Kick once immediately so a fresh deploy isn't idle for a minute. Through the loop's own guard,
   // so this can never run concurrently with the first scheduled tick.
   fastLoop.kick();
+  repeaterLoop.kick();
   void safe("initial", async () => {
     const c = await effectiveConfig();
     await safe("spam-scores", () => updateSpamScores(c));
@@ -248,6 +254,7 @@ async function main(): Promise<void> {
     clearInterval(mediumLoop.timer);
     clearInterval(slowLoop.timer);
     clearInterval(txLoopH.timer);
+    clearInterval(repeaterLoop.timer);
     await txTransports.mqtt.close();
     await txTransports.node.close();
     await closeBrokerTransports();

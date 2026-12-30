@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { MapCenterPicker } from "./MapCenterPicker.tsx";
+import { NetworkTag } from "./NetworkTag.tsx";
 
 export interface GeneralSettings {
   display: { brand_name: string; brand_icon: string; local_timezone: string; public_url: string; temperature_unit: "c" | "f"; tile: { name: string; url_template: string; attribution: string; api_key: string }; tile_dark: { url_template: string; attribution: string } };
@@ -190,7 +191,7 @@ export function GeneralSettingsManager({ initial }: { initial: GeneralSettings }
       </div>
 
       <div className="space-y-2 border-t border-line pt-3">
-        <div className="stat-label">Retention (days, except live events)</div>
+        <div className="stat-label">Retention (days, except live events)<NetworkTag network="meshtastic" /></div>
         <div className="flex flex-wrap gap-3">
           {numField("Raw payloads", s.retention.raw_payload_days, (v) => ret("raw_payload_days", v))}
           {numField("Decoded packets", s.retention.decoded_packet_days, (v) => ret("decoded_packet_days", v))}
@@ -209,7 +210,7 @@ export function GeneralSettingsManager({ initial }: { initial: GeneralSettings }
       </div>
 
       <div className="space-y-2 border-t border-line pt-3">
-        <div className="stat-label">Geo-fence (ingest)</div>
+        <div className="stat-label">Geo-fence (ingest)<NetworkTag network="meshtastic" /></div>
         <div className="flex flex-wrap items-end gap-3">
           <label className="flex items-center gap-2 text-[13px] text-ink"><input type="checkbox" checked={s.geo_fence.enabled} onChange={(e) => gf("enabled", e.target.checked)} /> Hide nodes outside the box</label>
           <label className="space-y-1"><span className="block stat-label">Min lat</span><input type="number" step="0.001" value={s.geo_fence.min_lat} onChange={(e) => gf("min_lat", Number(e.target.value))} className={`${inp} w-28`} /></label>
@@ -221,7 +222,7 @@ export function GeneralSettingsManager({ initial }: { initial: GeneralSettings }
       </div>
 
       <div className="space-y-2 border-t border-line pt-3">
-        <div className="stat-label">Ingest watchdog</div>
+        <div className="stat-label">Ingest watchdog<NetworkTag network="meshtastic" /></div>
         <div className="flex flex-wrap items-end gap-3">
           <label className="flex items-center gap-2 text-[13px] text-ink"><input type="checkbox" checked={s.watchdog.enabled} onChange={(e) => wdog("enabled", e.target.checked)} /> Self-heal stalled brokers</label>
           <label className="space-y-1"><span className="block stat-label">Stall threshold (sec)</span><input type="number" step="30" min="30" value={s.watchdog.stall_seconds} onChange={(e) => wdog("stall_seconds", Number(e.target.value))} className={`${inp} w-28`} /></label>
@@ -241,7 +242,7 @@ export function GeneralSettingsManager({ initial }: { initial: GeneralSettings }
       </div>
 
       <div className="space-y-2 border-t border-line pt-3">
-        <div className="stat-label">Wardrive heat map</div>
+        <div className="stat-label">Wardrive heat map<NetworkTag network="meshtastic" /></div>
         <div className="flex flex-wrap items-end gap-3">
           <label className="flex items-center gap-2 text-[13px] text-ink"><input type="checkbox" checked={s.wardrive.exclude_mobile_gateways} onChange={(e) => wd("exclude_mobile_gateways", e.target.checked)} /> Exclude mobile gateways</label>
           <label className="space-y-1"><span className="block stat-label">Mobile span (deg)</span><input type="number" step="0.01" min="0.01" value={s.wardrive.mobile_span_deg} onChange={(e) => wd("mobile_span_deg", Number(e.target.value))} className={`${inp} w-28`} /></label>
@@ -280,7 +281,7 @@ export function GeneralSettingsManager({ initial }: { initial: GeneralSettings }
       </div>
 
       <div className="space-y-2 border-t border-line pt-3">
-        <div className="stat-label">Live map defaults</div>
+        <div className="stat-label">Live map defaults<NetworkTag network="meshtastic" /></div>
         <div className="flex flex-wrap items-end gap-4">
           <label className="flex items-center gap-2 text-[13px] text-ink"><input type="checkbox" checked={s.livemap.enabled} onChange={(e) => lm("enabled", e.target.checked)} /> Enabled</label>
           <label className="flex items-center gap-2 text-[13px] text-ink"><input type="checkbox" checked={s.livemap.gateway_rings_default} onChange={(e) => lm("gateway_rings_default", e.target.checked)} /> Gateway rings default</label>

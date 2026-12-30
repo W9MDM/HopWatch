@@ -20,11 +20,12 @@ import { GeneralSettingsManager, type GeneralSettings } from "../../../component
 import { SitePopupManager } from "../../../components/SitePopupManager.tsx";
 import { MuteNodesManager } from "../../../components/MuteNodesManager.tsx";
 import { MeshCoreManager } from "../../../components/MeshCoreManager.tsx";
+import { McRepeatersManager } from "../../../components/McRepeatersManager.tsx";
 import type { PopupConfig } from "../../../lib/popupmd.ts";
 import { ConfigBackupManager } from "../../../components/ConfigBackupManager.tsx";
 import { AnalyticsManager, type AnalyticsSettings } from "../../../components/AnalyticsManager.tsx";
 import { GithubTrafficManager, type GithubTrafficInit } from "../../../components/GithubTrafficManager.tsx";
-import { Tabs } from "../../../components/Tabs.tsx";
+import { Tabs, type TabGroup } from "../../../components/Tabs.tsx";
 import { AuthManager, type AuthInitial } from "../../../components/AuthManager.tsx";
 import { getDiscordLink } from "../../../auth/users.ts";
 import { TxManager, type TxSettings } from "../../../components/TxManager.tsx";
@@ -44,7 +45,16 @@ import { effectiveTopicRoot } from "../../../meshtastic/topic.ts";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export default async function AdminSettingsPage() {
+// Which network each settings tab belongs to. HopWatch watches two unrelated meshes, and most of these
+// tabs only ever affect one of them, so the strip is grouped and the open tab says which.
+const SETTINGS_GROUPS: TabGroup[] = [
+  { id: "site", label: "HopWatch", note: "the site itself, whichever mesh you run. Sections that only apply to one network are tagged." },
+  { id: "meshtastic", label: "Meshtastic", note: "these settings only affect Meshtastic. The one exception is the elevation source under RF & position, which both networks use." },
+  { id: "meshcore", label: "MeshCore", note: "these settings only affect MeshCore. Nothing here changes Meshtastic." },
+];
+
+export default async function AdminSettingsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const { tab } = await searchParams;
   const jar = await cookies();
   const session = verifySession(jar.get(SESSION_COOKIE)?.value);
   if (!session || !(await sessionAccess(session)).admin) {
@@ -252,24 +262,28 @@ export default async function AdminSettingsPage() {
         Changes are picked up within about 5 seconds, with no restart.
       </p>
       <Tabs
+        groups={SETTINGS_GROUPS}
+        initial={tab}
         tabs={[
-          { id: "general", label: "General", panel: <div className="space-y-4"><GeneralSettingsManager initial={general} /><ConfigBackupManager /></div> },
-          { id: "popup", label: "Site popup", panel: <SitePopupManager initial={popup} /> },
-          { id: "access", label: "Login & access", panel: <div className="space-y-4"><AuthManager initial={authInitial} /><UsersManager initial={users} currentUser={session.sub} roles={userRoles} /></div> },
-          { id: "ingest", label: "Ingest (brokers)", panel: <div className="space-y-4"><SettingsManager initialBrokers={brokers} initialKeys={keys} /><MuteNodesManager /></div> },
-          { id: "notifications", label: "Notifications", panel: <div className="space-y-4"><NotificationsManager initial={notif} /><ForwardingManager initial={forwardRules} channels={forwardChannels} /><DiscordBotManager initial={discordBot} /></div> },
-          { id: "rf", label: "RF & position", panel: <div className="space-y-4"><RfManager initial={rf} coverage={coverageModel} /><PositionEstimationManager initial={posEst} /></div> },
-          { id: "analytics", label: "Analytics", panel: <div className="space-y-4"><AnalyticsManager initial={analytics} /><GithubTrafficManager initial={githubTraffic} /></div> },
-          { id: "tx", label: "Transmit", panel: <TxManager initial={tx} initialNode={txNode} initialOutbox={txOutbox} brokers={brokers.map((r) => ({ id: r.id, host: r.host }))} zone={zone} /> },
-          { id: "autoresponder", label: "Auto-responder", panel: <AutoResponderManager initial={tx.auto_responder} /> },
-          { id: "automations", label: "Automations", panel: <AutomationsManager initial={automations} /> },
-          { id: "traceroutes", label: "Traceroutes", panel: <TracerouteSettingsManager initial={{ traceroute_cooldown_s: tx.traceroute_cooldown_s, auto_traceroute: tx.auto_traceroute }} /> },
-          { id: "remote-admin", label: "Remote admin", panel: <RemoteAdminManager initialSettings={tx.admin_scanner} initialRows={remoteAdminRows} /> },
-          { id: "weather-alerts", label: "Weather alerts", panel: <WeatherAlertsManager initial={wxSettings} initialSent={wxSent} channels={bridgeChannels} brokers={brokers.map((r) => ({ id: r.id, host: r.host }))} /> },
-          { id: "diagnostics", label: "Diagnostics", panel: <DiagnosticsCard /> },
-          { id: "bridge", label: "MQTT bridge", panel: <BridgeManager initial={bridge} brokers={bridgeBrokers} channels={bridgeChannels} initialLog={bridgeLog} zone={zone} /> },
-          { id: "meshcore", label: "MeshCore", panel: <MeshCoreManager initial={meshcoreConfig} initialNodeCount={meshcoreNodeCount} /> },
-          { id: "registry", label: "Registry", panel: <RegistryManager initial={registry} /> },
+          { id: "general", group: "site", label: "General", panel: <div className="space-y-4"><GeneralSettingsManager initial={general} /><ConfigBackupManager /></div> },
+          { id: "popup", group: "site", label: "Site popup", panel: <SitePopupManager initial={popup} /> },
+          { id: "access", group: "site", label: "Login & access", panel: <div className="space-y-4"><AuthManager initial={authInitial} /><UsersManager initial={users} currentUser={session.sub} roles={userRoles} /></div> },
+          { id: "ingest", group: "meshtastic", label: "Ingest (brokers)", panel: <div className="space-y-4"><SettingsManager initialBrokers={brokers} initialKeys={keys} /><MuteNodesManager /></div> },
+          { id: "notifications", group: "site", label: "Notifications", panel: <div className="space-y-4"><NotificationsManager initial={notif} /><ForwardingManager initial={forwardRules} channels={forwardChannels} /><DiscordBotManager initial={discordBot} /></div> },
+          { id: "rf", group: "meshtastic", label: "RF & position", panel: <div className="space-y-4"><RfManager initial={rf} coverage={coverageModel} /><PositionEstimationManager initial={posEst} /></div> },
+          { id: "analytics", group: "meshtastic", label: "Analytics", panel: <AnalyticsManager initial={analytics} /> },
+          { id: "github", group: "site", label: "GitHub stats", panel: <GithubTrafficManager initial={githubTraffic} /> },
+          { id: "tx", group: "meshtastic", label: "Transmit", panel: <TxManager initial={tx} initialNode={txNode} initialOutbox={txOutbox} brokers={brokers.map((r) => ({ id: r.id, host: r.host }))} zone={zone} /> },
+          { id: "autoresponder", group: "meshtastic", label: "Auto-responder", panel: <AutoResponderManager initial={tx.auto_responder} /> },
+          { id: "automations", group: "meshtastic", label: "Automations", panel: <AutomationsManager initial={automations} /> },
+          { id: "traceroutes", group: "meshtastic", label: "Traceroutes", panel: <TracerouteSettingsManager initial={{ traceroute_cooldown_s: tx.traceroute_cooldown_s, auto_traceroute: tx.auto_traceroute }} /> },
+          { id: "remote-admin", group: "meshtastic", label: "Remote admin", panel: <RemoteAdminManager initialSettings={tx.admin_scanner} initialRows={remoteAdminRows} /> },
+          { id: "weather-alerts", group: "meshtastic", label: "Weather alerts", panel: <WeatherAlertsManager initial={wxSettings} initialSent={wxSent} channels={bridgeChannels} brokers={brokers.map((r) => ({ id: r.id, host: r.host }))} /> },
+          { id: "diagnostics", group: "site", label: "Diagnostics", panel: <DiagnosticsCard /> },
+          { id: "bridge", group: "meshtastic", label: "MQTT bridge", panel: <BridgeManager initial={bridge} brokers={bridgeBrokers} channels={bridgeChannels} initialLog={bridgeLog} zone={zone} /> },
+          { id: "meshcore", group: "meshcore", label: "Data sources & announce", panel: <MeshCoreManager initial={meshcoreConfig} initialNodeCount={meshcoreNodeCount} /> },
+          { id: "mc-repeaters", group: "meshcore", label: "Attached repeaters", panel: <McRepeatersManager meshcoreOn={meshcoreConfig.enabled} /> },
+          { id: "registry", group: "site", label: "Registry", panel: <RegistryManager initial={registry} /> },
         ]}
       />
     </div>

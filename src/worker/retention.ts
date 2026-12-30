@@ -4,6 +4,7 @@ import { effectiveConfig } from "../db/appsettings.ts";
 import { ensurePartitions, dropExpiredPartitions } from "../db/partitions.ts";
 import { getWatermark } from "./rollups.ts";
 import { floorDayUtc } from "../lib/time.ts";
+import { repeaterSettingsOf } from "../meshcore/repeatersettings.ts";
 
 /**
  * Run one retention duty, logging and swallowing its failure.
@@ -110,6 +111,18 @@ export async function runRetention(): Promise<void> {
     await duty("alerts", () => getPool().execute(
       `DELETE FROM alerts WHERE resolved_at IS NOT NULL AND created_at < (UTC_TIMESTAMP() - INTERVAL ? DAY) LIMIT 50000`,
       [alertDays],
+    ));
+  }
+
+  // 4d. Attached MeshCore repeaters: one sample a minute each, plus their event log.
+  await duty("mc_repeater_sample", () => getPool().execute(
+    `DELETE FROM mc_repeater_sample WHERE sampled_at < (UTC_TIMESTAMP() - INTERVAL ? DAY) LIMIT 50000`,
+    [repeaterSettingsOf(cfg).history_days],
+  ));
+  if (evtDays > 0) {
+    await duty("mc_repeater_event", () => getPool().execute(
+      `DELETE FROM mc_repeater_event WHERE at < (UTC_TIMESTAMP() - INTERVAL ? DAY) LIMIT 50000`,
+      [evtDays],
     ));
   }
 

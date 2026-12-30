@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { NetworkTag } from "./NetworkTag.tsx";
 
 type Channel = "webhook" | "ntfy" | "discord" | "smtp";
 interface Rule {
@@ -228,7 +229,7 @@ export function NotificationsManager({ initial }: { initial: Init }) {
 
       {/* Alert rules */}
       <div>
-        <div className="stat-label mb-2">Alert rules</div>
+        <div className="stat-label mb-2">Alert rules<NetworkTag network="meshtastic" /></div>
         <div className="overflow-x-auto">
           <table className="data">
             <thead>
@@ -270,7 +271,7 @@ export function NotificationsManager({ initial }: { initial: Init }) {
 
       {/* Digest */}
       <div>
-        <div className="stat-label mb-2">Daily digest</div>
+        <div className="stat-label mb-2">Daily digest<NetworkTag network="meshtastic" /></div>
         <div className="flex flex-wrap items-center gap-4">
           <label className="flex items-center gap-2 text-[13px] text-ink-mute"><input type="checkbox" checked={digest.enabled} onChange={(e) => setDigest({ ...digest, enabled: e.target.checked })} /> enabled</label>
           <label className="flex items-center gap-2 text-[13px] text-ink-mute">time <input className={inputCls + " w-24"} value={digest.time} onChange={(e) => setDigest({ ...digest, time: e.target.value })} placeholder="08:00" /></label>

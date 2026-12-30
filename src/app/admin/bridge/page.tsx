@@ -9,6 +9,7 @@ import { effectiveTopicRoot } from "../../../meshtastic/topic.ts";
 import { DbError } from "../../../components/DbError.tsx";
 import { BridgeManager, type BridgeSettings } from "../../../components/BridgeManager.tsx";
 import { TextFeedManager, type FeedSettings } from "../../../components/TextFeedManager.tsx";
+import { NetworkTag } from "../../../components/NetworkTag.tsx";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -46,7 +47,7 @@ export default async function AdminBridgePage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="eyebrow"><span className="eyebrow-bar" />MQTT bridge</h1>
+        <h1 className="eyebrow"><span className="eyebrow-bar" />MQTT bridge<NetworkTag network="meshtastic" /></h1>
         <Link className="btn btn-outline h-8 px-3 text-[13px]" href="/admin/settings">Ingest settings</Link>
       </div>
       <BridgeManager initial={bridge} brokers={brokerRoots} channels={channels} initialLog={log} zone={zone} />

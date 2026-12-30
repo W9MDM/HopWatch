@@ -9,7 +9,8 @@ JSON API under `/api/v1`. Read endpoints (module-gated by RBAC) include `packets
 (+ telemetry, fingerprint), `brokers` (per-broker `$SYS` client counts + observed-gateway
 roster counts), `gateways/:id/heard-direct`
 (+ CSV), `messages`, `map`, `livemap`, `history`, `replay`, `traceroutes`, `analytics`,
-`search` (module `nodes`), `sensors` (detection/alert events, module `environment`),
+`mc/repeaters` and `mc/repeaters/:id?hours=` (health, history, direct neighbors and events of the
+attached MeshCore repeaters, module `meshcore`), `search` (module `nodes`), `sensors` (detection/alert events, module `environment`),
 `link-budget`, `los`, `propagation`, `space-weather`, `records`, `fleet`, `graph`, `matrix`,
 `ghosts`, `weather`, `links/:gateway/:node`, `health`, `health-score`, `messages/thread`
 (a channel's merged RX+TX chat thread), `node-rx` (live station-node RF connection state for the
@@ -37,7 +38,8 @@ endpoints live under `/api/v1/admin` and every one requires an admin session (th
 (`general`, `auth`, `rf`, `ingest-status`, `automations`, `bridge`, `registry` (instance-directory
 settings; `registry/instances` moderates received entries)), roles, users, brokers, forwarding,
 channel-keys, mute-list, notifications, `discord-bot` (bot settings + register slash commands),
-position-estimation, analytics, `popup` (site popup), `tx` (settings) + tx arm/disarm + `tx/auto-responder` +
+position-estimation, analytics, `meshcore/repeaters` (attached MeshCore repeaters: list, `save`, `test`, `settings`,
+delete; the API token is write-only), `popup` (site popup), `tx` (settings) + tx arm/disarm + `tx/auto-responder` +
 `tx/traceroute-settings`, `owned-import`, `discord-unlink`, `node/config` + `node/write`, and the
 per-node `nodes/:id` review / rf-profile / ignore-position / position-override / hw-model-override mutators, `service/restart` (asks
 the worker/ingest to restart via a DB request that the process acts on and systemd relaunches),

@@ -353,6 +353,17 @@ off-by-default flags include feeding estimates into the coverage heatmap.
   starts transmitting on its own, and any plaintext secret in the file is encrypted before it is
   stored. `GET`/`POST /api/v1/admin/config-backup` (admin only; POST replaces the current
   configuration).
+- **Attached MeshCore repeaters** (`/meshcore/repeaters`, module `meshcore`): the health of your own
+  OpenHop repeaters, asked directly over your network or VPN. Each one shows whether it is answering,
+  uptime, noise floor, packets heard and repeated, how much of the time it is sending, and the nodes it
+  hears with no relay in between; its page adds charts (24 hours, 7 days, 30 days) and an event log.
+  HopWatch alerts when one stops answering, comes back, reboots or refuses its token. Read-only: it
+  never makes a repeater transmit or changes its settings. Admins also see the radio setup, address and
+  last error. Set up in `/admin/settings`, MeshCore row. See [meshcore.md](meshcore.md).
+- **Settings grouped by network:** `/admin/settings` has one row of tabs for HopWatch itself, one for
+  Meshtastic and one for MeshCore, and the open tab says which network it changes. Sections inside a
+  shared tab that only apply to one network carry a tag. The MeshCore pages have their own menu,
+  hidden while `meshcore.enabled` is off.
 - Admin UI at `/admin`: `/admin/settings` (brokers, channel keys, forwarding rules, users,
   notifications, position estimation, muted nodes, MeshCore subsystem, and other config),
   `/admin/roles` (RBAC), `/admin/mute` (mute list; display only, never transmits), and
@@ -361,7 +372,7 @@ off-by-default flags include feeding estimates into the coverage heatmap.
   than the display mute: a listed node's packets are dropped before any pipeline work, so
   nothing stores, nothing triggers, and the node vanishes from the observatory entirely
   (`GET`/`POST /api/v1/admin/mute-nodes`). The MeshCore subsystem (opt-in, see
-  `docs/meshcore.md`) lives at `/admin/settings -> MeshCore` and is managed through
+  `docs/meshcore.md`) lives in the MeshCore row of `/admin/settings` and is managed through
   `GET`/`POST /api/v1/admin/meshcore`; its public node list is at `GET /api/v1/mc/nodes`.
   Set `HOPWATCH_SESSION_SECRET` and `HOPWATCH_ADMIN_PASSWORD`, then sign in at
   `/admin/login`.
@@ -385,4 +396,4 @@ off-by-default flags include feeding estimates into the coverage heatmap.
 - **GitHub stats** (`/admin/github`, admin only, off by default): GitHub keeps only 14 days of repo
   traffic, so with `analytics.github_traffic` enabled and a token saved, the worker keeps the daily
   clones and views, release download counts, referrers and stars, and this page charts them.
-  Configured in `/admin/settings` -> Analytics.
+  Configured in `/admin/settings` -> GitHub stats.

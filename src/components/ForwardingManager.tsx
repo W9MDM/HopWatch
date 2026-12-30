@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { cn } from "../lib/cn.ts";
+import { NetworkTag } from "./NetworkTag.tsx";
 
 // Targets (Apprise URLs) are secrets and never sent to the browser; the list carries only a
 // count. On edit, leaving targets blank retains the stored ones (keep_targets).
@@ -52,7 +53,7 @@ export function ForwardingManager({ initial, channels }: { initial: Rule[]; chan
   return (
     <div className="card space-y-4">
       <div className="flex items-center justify-between">
-        <h2 className="eyebrow"><span className="eyebrow-bar" />Forwarding (Discord / Apprise)</h2>
+        <h2 className="eyebrow"><span className="eyebrow-bar" />Forwarding (Discord / Apprise)<NetworkTag network="meshtastic" /></h2>
         <button className="btn btn-primary h-8 px-3 text-[13px]" onClick={startAdd}>Add rule</button>
       </div>
       {error && <p className="text-xs text-accent-strong">{error}</p>}

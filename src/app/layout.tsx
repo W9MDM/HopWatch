@@ -70,6 +70,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   let gaId = ""; // GA4 measurement id for client gtag, only when enabled + client tracking on
   let social: SocialLinksConfig = { facebook: "", discord: "", website: "" };
   let nodeCfg = { host: "", rx_enabled: false };
+  let meshcoreOn = false;
   let popup: ReturnType<typeof activePopup> = null;
   try {
     const cfg = await effectiveConfig();
@@ -78,6 +79,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     brandIcon = ui.brand_icon || "";
     social = ui.social_links;
     nodeCfg = { host: cfg.node.host, rx_enabled: cfg.node.rx_enabled };
+    meshcoreOn = cfg.meshcore.enabled;
     popup = activePopup(ui.popup);
     if (ui.analytics.enabled && ui.analytics.client && ui.analytics.measurement_id) gaId = ui.analytics.measurement_id;
   } catch {
@@ -129,15 +131,15 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
               <span className="truncate text-base font-semibold tracking-wide text-ink">{brand}</span>
             </Link>
             <div className="order-last w-full min-w-0 overflow-x-auto md:order-none md:w-auto md:flex-1">
-              <NavMenu allowed={allowedModules} admin={isAdmin} />
+              <NavMenu allowed={allowedModules} admin={isAdmin} meshcore={meshcoreOn} />
             </div>
             <div className="flex flex-none items-center gap-2 sm:gap-3">
               {/* Secondary status chips + social icons are hidden on small and medium screens so the
                   nav never scrolls horizontally in the sizes most laptops/tablets land at. They
-                  reappear at xl (1280px) where there is room without squeezing the nav. The mesh
+                  reappear at 1536px, where there is room without squeezing the nav. The mesh
                   condition is also on /health and the social links are in the footer, so nothing
-                  below xl loses access to them. */}
-              <div className="hidden items-center gap-3 xl:flex">
+                  below that loses access to them. */}
+              <div className="hidden items-center gap-3 2xl:flex">
                 <Link
                   href="/health"
                   className="flex items-center gap-1.5 rounded-md border border-line px-2 py-1 text-[12px] hover:bg-raised"
@@ -172,9 +174,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
               <span className="text-ink-faint/70">Unofficial community data, not for life-safety dispatch.</span>
             </span>
             <span className="flex items-center gap-3">
-              {/* Social links live here too so viewers below xl (where the header chips are hidden
+              {/* Social links live here too so viewers below 1536px (where the header chips are hidden
                   to keep the nav from scrolling) still have a visible way to reach Discord/FB. */}
-              <span className="xl:hidden"><SocialLinks links={social} /></span>
+              <span className="2xl:hidden"><SocialLinks links={social} /></span>
               <span className="mono">v{v.version} · {v.commit.slice(0, 8)}</span>
             </span>
           </footer>

@@ -5,6 +5,7 @@ import { sessionAccess } from "../../../auth/rbac.ts";
 import { listMuted } from "../../../db/queries.ts";
 import { DbError } from "../../../components/DbError.tsx";
 import { MuteManager } from "../../../components/MuteManager.tsx";
+import { NetworkTag } from "../../../components/NetworkTag.tsx";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -37,6 +38,7 @@ export default async function AdminMutePage() {
         <h1 className="eyebrow">
           <span className="eyebrow-bar" />
           Mute list
+          <NetworkTag network="meshtastic" />
         </h1>
         <span className="text-[11px] text-ink-faint">signed in as {session.sub}</span>
       </div>

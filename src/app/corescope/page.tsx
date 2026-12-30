@@ -47,7 +47,7 @@ export default async function CoreScopePage() {
         <p className="mt-1 text-[13px] text-ink-faint">
           Live view of a MeshCore CoreScope instance, embedded inside HopWatch. The source picker
           lists every CoreScope you have added under <code>/admin/settings</code> &rarr; MeshCore
-          &rarr; CoreScope REST pull. The embedded dashboard runs under its own domain; links and
+          &rarr; CoreScope (node lists). The embedded dashboard runs under its own domain; links and
           state inside it do not update the HopWatch URL bar.
         </p>
       </div>

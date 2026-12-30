@@ -7,6 +7,7 @@ import { listOutbox } from "../../../db/tx.ts";
 import { DbError } from "../../../components/DbError.tsx";
 import { TxManager, type TxSettings } from "../../../components/TxManager.tsx";
 import { AutomationsManager, type Automation } from "../../../components/AutomationsManager.tsx";
+import { NetworkTag } from "../../../components/NetworkTag.tsx";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -37,7 +38,7 @@ export default async function AdminTxPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="eyebrow"><span className="eyebrow-bar" />Transmit</h1>
+        <h1 className="eyebrow"><span className="eyebrow-bar" />Transmit<NetworkTag network="meshtastic" /></h1>
         <span className="text-[11px] text-ink-faint">signed in as {session.sub}</span>
       </div>
       <TxManager initial={tx} initialNode={node} initialOutbox={outbox} />

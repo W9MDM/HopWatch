@@ -41,3 +41,15 @@ test("CoreScope sources carry a per-source timeout from the schema to the worker
   const worker = readFileSync(new URL("../src/worker/meshcore.ts", import.meta.url), "utf8");
   assert.match(worker, /Promise\.all\(sources\.map\(\(src\) => pullOne\(src\)\)\)/);
 });
+
+test("every settings tab says which network it belongs to", () => {
+  // HopWatch watches two unrelated meshes. A tab without a group would not be shown at all in the
+  // grouped strip, so this also catches a new tab that silently disappears.
+  const page = read("src/app/admin/settings/page.tsx");
+  const groups = [...(page.match(/const SETTINGS_GROUPS[\s\S]*?\];/)?.[0] ?? "").matchAll(/\{ id: "([a-z]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(groups, ["site", "meshtastic", "meshcore"]);
+  const strip = page.slice(page.indexOf("tabs={["));
+  const tabs = [...strip.matchAll(/\{ id: "([a-z-]+)",(?: group: "([a-z]+)",)? label:/g)];
+  assert.ok(tabs.length >= 17);
+  for (const [, id, group] of tabs) assert.ok(groups.includes(group ?? ""), `settings tab "${id}" has no valid group`);
+});

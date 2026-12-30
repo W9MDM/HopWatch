@@ -1024,6 +1024,20 @@ export const configSchema = z.object({
           armed: z.boolean().default(false),
         })
         .prefault({}),
+      // Attached repeaters: OpenHop repeaters HopWatch polls read-only for their own health. The
+      // list itself (address + encrypted token) is the mc_repeater table; nothing is polled until an
+      // admin adds one. Ranges are enforced in src/meshcore/repeatersettings.ts.
+      repeaters: z
+        .object({
+          poll_seconds: z.number().int().min(30).max(3600).default(60),
+          // Failed checks in a row before a repeater counts as unreachable (and alerts).
+          down_after: z.number().int().min(1).max(60).default(3),
+          // Alert when one stops answering, comes back, reboots or refuses its token. Goes to the
+          // operational alert targets (alerts.ops), never over a mesh.
+          alerts: z.boolean().default(true),
+          history_days: z.number().int().min(1).max(1095).default(90),
+        })
+        .prefault({}),
     })
     .prefault({}),
   aprs_is: z.record(z.string(), z.unknown()).prefault({}),

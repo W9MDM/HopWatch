@@ -65,22 +65,19 @@ export function MeshCoreManager({ initial, initialNodeCount }: { initial: McConf
   return (
     <section className="card space-y-5">
       <div>
-        <h2 className="eyebrow"><span className="eyebrow-bar" />MeshCore subsystem</h2>
+        <h2 className="eyebrow"><span className="eyebrow-bar" />MeshCore data sources &amp; announce</h2>
         <p className="mt-1 text-[13px] text-ink-faint">
-          Opt-in second mesh network. Off by default; a Meshtastic-only install is unaffected.
-          See <code>docs/meshcore.md</code> for the full design. Phase 1b wires the CoreScope
-          REST pull so a local CoreScope instance fills <code>mc_node</code>. Native MQTT
-          ingest, ChiMesh/OKIMesh federation, and the announce publisher land in follow-ups.
+          Everything HopWatch does with MeshCore. Off by default. See <code>docs/meshcore.md</code>.
         </p>
       </div>
 
       <label className="flex items-center gap-2 text-[13px] text-ink">
         <input type="checkbox" checked={c.enabled} onChange={(e) => setC({ ...c, enabled: e.target.checked })} />
-        Enable the MeshCore subsystem
+        Turn MeshCore on
       </label>
 
       <fieldset className="space-y-3 rounded-md border border-line p-3">
-        <legend className="px-1 text-[12px] text-ink-faint">CoreScope REST pull</legend>
+        <legend className="px-1 text-[12px] text-ink-faint">CoreScope (node lists)</legend>
         <label className="flex items-center gap-2 text-[13px] text-ink">
           <input type="checkbox" checked={c.corescope.enabled} disabled={!c.enabled}
                  onChange={(e) => set("corescope", { enabled: e.target.checked })} />
@@ -110,7 +107,7 @@ export function MeshCoreManager({ initial, initialNodeCount }: { initial: McConf
       </fieldset>
 
       <fieldset className="space-y-3 rounded-md border border-line p-3">
-        <legend className="px-1 text-[12px] text-ink-faint">Native MeshCore MQTT subscriber (Phase 2)</legend>
+        <legend className="px-1 text-[12px] text-ink-faint">MeshCore MQTT feed</legend>
         <p className="text-[12px] text-ink-faint">
           Subscribe to a MeshCore MQTT broker (ours, ChiMesh, OKIMesh, DutchMeshCore, ...) and
           decode the ADVERTs peers publish on <code>meshcore/#</code>. Each verified ADVERT
@@ -135,7 +132,7 @@ export function MeshCoreManager({ initial, initialNodeCount }: { initial: McConf
       </fieldset>
 
       <fieldset className="space-y-3 rounded-md border border-line p-3">
-        <legend className="px-1 text-[12px] text-ink-faint">Ingest announce (MQTT only, Phase 3)</legend>
+        <legend className="px-1 text-[12px] text-ink-faint">Announce HopWatch on MeshCore maps (MQTT only, never over the air)</legend>
         <p className="text-[12px] text-ink-faint">
           Publish a signed MeshCore ADVERT identifying this HopWatch ingest so peer observers see
           it on their maps. Off by default. Three gates in series: <code>enabled</code> schedules

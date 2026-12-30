@@ -23,7 +23,7 @@ export function ConfigBackupManager() {
       const d = await r.json().catch(() => ({}));
       if (r.ok) {
         const x = d.result ?? {};
-        setMsg(`Restored: ${x.brokers ?? 0} broker(s), ${x.channel_keys ?? 0} channel key(s), ${x.forward_rules ?? 0} forward rule(s), and all settings. Ingest/worker reload within ~5s.`);
+        setMsg(`Restored: ${x.brokers ?? 0} broker(s), ${x.channel_keys ?? 0} channel key(s), ${x.forward_rules ?? 0} forward rule(s), ${x.mc_repeaters ?? 0} MeshCore repeater(s), and all settings. Ingest/worker reload within ~5s.`);
       } else setErr(d.error ?? "restore failed");
     } catch (e) { setErr((e as Error).message); }
     finally { setBusy(false); if (fileRef.current) fileRef.current.value = ""; }

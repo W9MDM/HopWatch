@@ -6,9 +6,9 @@ import { disarmDoc, encryptSecretPaths } from "./appsettings.ts";
 
 // Config backup/restore: serialize the admin-configured settings so an operator can save them and
 // re-apply them on a fresh install or after a rebuild. Covers the UI-editable overrides plus the
-// per-feature tables (brokers, channel keys, forward rules).
+// per-feature tables (brokers, channel keys, forward rules, attached MeshCore repeaters).
 //
-// Secrets (broker passwords, channel PSKs, forwarding targets) are exported as their AES-256-GCM
+// Secrets (broker passwords, channel PSKs, forwarding targets, repeater tokens) are exported as their AES-256-GCM
 // CIPHERTEXT, never decrypted (Rule 6). A restore therefore only works on an install with the same
 // HOPWATCH_MASTER_KEY; with a different key the encrypted values simply fail to decrypt later
 // (non-fatal), exactly as if the secret were never entered. This is NOT operational data (packets,
@@ -20,6 +20,8 @@ export interface ConfigBackup {
   brokers: Record<string, unknown>[];
   channel_keys: { name: string; key_b64: string }[];
   forward_rules: Record<string, unknown>[];
+  /** Attached MeshCore repeaters. Absent in a backup taken before they existed. */
+  mc_repeaters?: Record<string, unknown>[];
 }
 
 export async function exportConfig(appVersion: string, exportedAtIso: string): Promise<ConfigBackup> {
@@ -30,10 +32,11 @@ export async function exportConfig(appVersion: string, exportedAtIso: string): P
   );
   const channel_keys = await query<{ name: string; key_b64: string }>(`SELECT name, key_b64 FROM channel_key ORDER BY name`);
   const forward_rules = await query<Record<string, unknown>>(`SELECT id, enabled, events, channels, targets FROM forward_rule ORDER BY id`);
+  const mc_repeaters = await query<Record<string, unknown>>(`SELECT id, name, base_url, token_enc, enabled FROM mc_repeater ORDER BY id`);
   return {
     hopwatch_backup: { version: 1, app_version: appVersion, exported_at: exportedAtIso },
     config_overrides: ov?.sval ? JSON.parse(ov.sval) : {},
-    brokers, channel_keys, forward_rules,
+    brokers, channel_keys, forward_rules, mc_repeaters,
   };
 }
 
@@ -45,7 +48,7 @@ function encryptTargets(v: unknown): string {
   return JSON.stringify(list.map((t) => (typeof t === "string" && t !== "" ? encryptSecret(t) : t)));
 }
 
-export interface ImportResult { overrides: boolean; brokers: number; channel_keys: number; forward_rules: number }
+export interface ImportResult { overrides: boolean; brokers: number; channel_keys: number; forward_rules: number; mc_repeaters: number }
 
 // mysql2 returns JSON columns already parsed; stringify for re-insert, pass through if already text.
 function jsonCol(v: unknown): string {
@@ -103,6 +106,17 @@ export async function importConfig(b: ConfigBackup): Promise<ImportResult> {
       );
     }
 
+    // Only when the file has them: an older backup says nothing about repeaters, so leave them alone.
+    if (Array.isArray(b.mc_repeaters)) {
+      await conn.execute(`DELETE FROM mc_repeater`);
+      for (const m of b.mc_repeaters) {
+        await conn.execute(
+          `INSERT INTO mc_repeater (id, name, base_url, token_enc, enabled, updated_at) VALUES (?,?,?,?,?,?)`,
+          [String(m.id), String(m.name ?? m.id), String(m.base_url ?? ""), encryptSecret(String(m.token_enc ?? "")), m.enabled ? 1 : 0, now()],
+        );
+      }
+    }
+
     await conn.commit();
   } catch (e) {
     await conn.rollback().catch(() => {});
@@ -116,5 +130,6 @@ export async function importConfig(b: ConfigBackup): Promise<ImportResult> {
     brokers: (b.brokers ?? []).length,
     channel_keys: (b.channel_keys ?? []).length,
     forward_rules: (b.forward_rules ?? []).length,
+    mc_repeaters: (b.mc_repeaters ?? []).length,
   };
 }

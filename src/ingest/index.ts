@@ -14,7 +14,7 @@ import { parseTopic } from "../meshtastic/topic.ts";
 import { decodeProtobufEnvelope, decodeJsonEnvelope, DecodeError, type ChannelKey } from "../meshtastic/decode.ts";
 import type { NormalizedEnvelope } from "../meshtastic/types.ts";
 import { seedIngestConfig, getRuntimeBrokers, getChannelKeys, configFingerprint } from "../db/settings.ts";
-import { notify } from "../worker/apprise.ts";
+import { notifyOps } from "../worker/opsalert.ts";
 import { secretDecryptFailures } from "../lib/secrets.ts";
 import { installRestartWatcher } from "../lib/servicecontrol.ts";
 import { DedupCache, fidelityRank, RANK_RF } from "./dedup.ts";
@@ -269,13 +269,7 @@ async function main(): Promise<void> {
   async function alertHeal(brokerId: string, quietS: number): Promise<void> {
     try {
       const eff = await effectiveConfig();
-      const ops = eff.alerts.ops;
-      const opsTargets = [...ops.discord_webhooks, ...ops.webhook, ...ops.ntfy];
-      const d = eff.alerts.delivery;
-      const fallback = [...d.discord.webhooks, ...d.webhook, ...d.ntfy];
-      const targets = [...new Set((opsTargets.length > 0 ? opsTargets : fallback))].filter(Boolean);
-      if (targets.length === 0) return;
-      await notify(targets, {
+      await notifyOps(eff, {
         title: "HopWatch watchdog",
         body: `Broker "${brokerId}" was connected but silent for ${quietS}s; forced a reconnect to restore ingest.`,
       });

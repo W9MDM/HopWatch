@@ -111,6 +111,12 @@ export async function encryptPlaintextSecrets(): Promise<number> {
       fixed++;
     }
   }
+  for (const r of await query<{ id: string; token_enc: string | null }>(`SELECT id, token_enc FROM mc_repeater`)) {
+    if (r.token_enc && !isEncrypted(r.token_enc)) {
+      await query(`UPDATE mc_repeater SET token_enc=? WHERE id=?`, [encryptSecret(r.token_enc), r.id]);
+      fixed++;
+    }
+  }
   for (const r of await query<{ id: string; targets: string | null }>(`SELECT id, targets FROM forward_rule`)) {
     let targets: unknown[] = [];
     try { targets = JSON.parse(r.targets ?? "[]") as unknown[]; } catch { continue; }
@@ -159,6 +165,10 @@ export async function undecryptableSecrets(): Promise<string[]> {
   }
   for (const r of await query<{ id: string; password: string | null }>(`SELECT id, password FROM mqtt_broker`)) {
     if (!canDecryptSecret(r.password)) bad.push(`broker "${r.id}" password`);
+  }
+  // Web can be newer than the schema for a moment during an upgrade, and this feeds the diagnostics page.
+  for (const r of await query<{ id: string; token_enc: string | null }>(`SELECT id, token_enc FROM mc_repeater`).catch(() => [])) {
+    if (!canDecryptSecret(r.token_enc)) bad.push(`MeshCore repeater "${r.id}" token`);
   }
   for (const r of await query<{ id: string; targets: string | null }>(`SELECT id, targets FROM forward_rule`)) {
     let targets: unknown[] = [];
