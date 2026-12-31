@@ -7,6 +7,8 @@ import type { ParsedAdvert } from "../meshcore/parse.ts";
 import { readMessage } from "../meshcore/reception.ts";
 import { storeReception } from "../db/mcpackets.ts";
 import { identityPubkeyHex } from "../meshcore/identity.ts";
+import { isStatusTopic, readStatus, stationSample, type StationStatus } from "../meshcore/stationstatus.ts";
+import { storeStationStatus } from "../db/mcstation.ts";
 
 // Native MeshCore MQTT subscriber. Connects to a configured broker, subscribes to the MeshCore topic
 // tree and reads the JSON envelope around each raw packet (src/meshcore/reception.ts). Adverts update
@@ -98,8 +100,31 @@ async function upsertFromAdvert(advert: ParsedAdvert): Promise<void> {
   ingested++;
 }
 
+/** One line a minute at most: a database outage would otherwise log every message. */
+function logStoreError(e: unknown): void {
+  storeErrors++;
+  if (Date.now() - lastStoreErrorLog <= 60_000) return;
+  lastStoreErrorLog = Date.now();
+  console.error(`[worker] meshcore ingest failed to store a message (${storeErrors} so far): ${(e as Error).message}`);
+}
+
+// Last stored report per station, for the change between two. Lost on a restart, which only costs one gap.
+const lastStatus = new Map<string, { atMs: number; status: StationStatus }>();
+const STATUS_MIN_GAP_MS = 30_000;
+const MAX_STATIONS = 1000; // anyone who can publish can make up a key, so the map has to be bounded
+
+async function handleStatus(topic: string, env: Record<string, unknown>): Promise<void> {
+  const s = readStatus(topic, env);
+  if (!s) return;
+  const now = Date.now();
+  const last = lastStatus.get(s.pubkey) ?? null;
+  if (last ? now - last.atMs < STATUS_MIN_GAP_MS : lastStatus.size >= MAX_STATIONS) return;
+  lastStatus.set(s.pubkey, { atMs: now, status: s });
+  await storeStationStatus(s, stationSample(last?.status ?? null, s), now);
+}
+
 /** Process one MQTT message. Tolerates envelopes we do not understand (just counted). */
-async function handleMessage(topic: string, payload: Buffer): Promise<void> {
+async function handleMessage(topic: string, payload: Buffer, retained: boolean): Promise<void> {
   received++;
   let env: Record<string, unknown>;
   try {
@@ -110,18 +135,20 @@ async function handleMessage(topic: string, payload: Buffer): Promise<void> {
     parseErrors++;
     return;
   }
+  if (isStatusTopic(topic)) {
+    // The broker replays each station's last report when we connect, however old it is. Storing that
+    // would make a station that has been off for a week look alive.
+    if (retained) return;
+    try { await handleStatus(topic, env); } catch (e) { logStoreError(e); }
+    return;
+  }
   const m = readMessage(topic, env, Date.now());
   if (!m.ok && m.reason === "bad_packet") parseErrors++;
   try {
     if (m.advert) await upsertFromAdvert(m.advert);
     if (m.ok && storePackets && await storeReception(m.rx)) stored++;
   } catch (e) {
-    // One line a minute at most: a database outage would otherwise log every packet.
-    storeErrors++;
-    if (Date.now() - lastStoreErrorLog > 60_000) {
-      lastStoreErrorLog = Date.now();
-      console.error(`[worker] meshcore ingest failed to store a packet (${storeErrors} so far): ${(e as Error).message}`);
-    }
+    logStoreError(e);
   }
 }
 
@@ -160,7 +187,7 @@ export async function reconcileMeshcoreIngest(cfg: HopWatchConfig): Promise<stri
     });
     c.once("error", (e) => { clearTimeout(timeout); reject(e); });
   });
-  c.on("message", (topic, payload) => { void handleMessage(topic, payload); });
+  c.on("message", (topic, payload, packet) => { void handleMessage(topic, payload, packet.retain); });
   client = c;
   openedUrl = brokerUrl;
   openedTopic = topicFilter;

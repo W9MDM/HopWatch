@@ -11,7 +11,8 @@ roster counts), `gateways/:id/heard-direct`
 (+ CSV), `messages`, `map`, `livemap`, `history`, `replay`, `traceroutes`, `analytics`,
 `mc/repeaters` and `mc/repeaters/:id?hours=` (health, history, direct neighbors and events of the
 attached MeshCore repeaters, module `meshcore`), `mc/links?days=` (MeshCore links: who hears whom and how well), `mc/packets?limit=` (MeshCore packets heard over the air and the
-stations that heard them, module `meshcore`), `search` (module `nodes`), `sensors` (detection/alert events, module `environment`),
+stations that heard them, module `meshcore`), `mc/dashboard?hours=&scope=` (everything on the MeshCore dashboard in one reply;
+`hours` is 24, 168 or 720, `scope` is `ours` or `all`, module `meshcore`), `search` (module `nodes`), `sensors` (detection/alert events, module `environment`),
 `link-budget`, `los`, `propagation`, `space-weather`, `records`, `fleet`, `graph`, `matrix`,
 `ghosts`, `weather`, `links/:gateway/:node`, `health`, `health-score`, `messages/thread`
 (a channel's merged RX+TX chat thread), `node-rx` (live station-node RF connection state for the

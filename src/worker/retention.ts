@@ -6,6 +6,7 @@ import { getWatermark } from "./rollups.ts";
 import { floorDayUtc } from "../lib/time.ts";
 import { prunePackets } from "../db/mcpackets.ts";
 import { repeaterSettingsOf } from "../meshcore/repeatersettings.ts";
+import { pruneStationSamples } from "../db/mcstation.ts";
 
 /**
  * Run one retention duty, logging and swallowing its failure.
@@ -120,6 +121,7 @@ export async function runRetention(): Promise<void> {
     `DELETE FROM mc_repeater_sample WHERE sampled_at < (UTC_TIMESTAMP() - INTERVAL ? DAY) LIMIT 50000`,
     [repeaterSettingsOf(cfg).history_days],
   ));
+  await duty("mc_station_sample", () => pruneStationSamples(repeaterSettingsOf(cfg).history_days));
   const mcDays = Math.floor(Number(cfg.meshcore.ingest.packet_days));
   await duty("mc_packets", () => prunePackets(mcDays >= 1 ? mcDays : 365));
   if (evtDays > 0) {

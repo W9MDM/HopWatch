@@ -86,6 +86,26 @@ The rules are in `src/meshcore/reception.ts`:
 - **Contents are never saved,** encrypted or not.
 - A station's clock is used when it is within 10 minutes of ours, otherwise the arrival time is.
 
+## Station reports
+
+Stations also publish how they are doing on `meshcore/<region>/<key>/status`. HopWatch saves battery, noise floor,
+uptime, air time and receive errors (`src/meshcore/stationstatus.ts`), at most one report per station every 30 seconds:
+
+- **Retained reports are skipped.** The broker replays each station's last one on connect, however old it is.
+- Times are when the report arrived, not the station's clock.
+- Air time and errors are the change since the previous report, unknown on the first one and after a restart.
+
+## Dashboard
+
+`/meshcore/dashboard` (`src/db/mcdashboard.ts`) puts the attached repeaters and the MQTT feed on one screen:
+
+- **New to our stations** is when one of our stations first heard the node's advert. **New on all networks** is the
+  earliest time any followed CoreScope lists. A node's own clock is only used when nothing else has seen it.
+- An attached repeater that also reports over MQTT is one radio: same color, and charted from its own API.
+- The first six radios are charted. The rest are in the tables: more lines than that cannot be told apart.
+- Everyone who can open the page sees CPU, memory and disk use. Addresses, error text, software version and radio
+  setup are never sent.
+
 ## Links
 
 `/meshcore/links` groups saved receptions by station and by the radio whose signal was measured
@@ -115,6 +135,7 @@ Meshtastic tables; the map joins them at query time via a union view.
   station heard) and `mc_observer` (the stations). Migrations 0083, 0084
 - `mc_repeater` (attached repeaters: name, address, encrypted token), with `mc_repeater_status`,
   `mc_repeater_sample`, `mc_repeater_neighbor` and `mc_repeater_event` (migration 0082)
+- `mc_station_status` and `mc_station_sample`: what stations report about themselves (migration 0088)
 - `mc_broker` (id, name, kind enum {local, corescope, mqtt, chimesh, okimesh,
   peer}, host, port, tls, encrypted auth blob, armed, created_at)
 
@@ -194,6 +215,7 @@ Shared localStorage keys add:
   `network: "meshcore"` and `pubkey` instead of numeric node id.
 - `GET /api/v1/mc/repeaters` and `GET /api/v1/mc/repeaters/:id?hours=` return the health of the
   attached repeaters (public read, `meshcore` module), without addresses, errors or radio setup.
+- `GET /api/v1/mc/dashboard?hours=&scope=` returns everything on the dashboard (public read, `meshcore` module).
 - `GET/POST/DELETE /api/v1/admin/meshcore/repeaters` manages them. POST takes `action`: `save`,
   `test` or `settings`.
 - `GET /api/v1/admin/meshcore` returns the full `meshcore.*` config (secrets

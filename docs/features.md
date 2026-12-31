@@ -360,6 +360,13 @@ off-by-default flags include feeding estimates into the coverage heatmap.
   HopWatch alerts when one stops answering, comes back, reboots or refuses its token. Read-only: it
   never makes a repeater transmit or changes its settings. Admins also see the radio setup, address and
   last error. Set up in `/admin/settings`, MeshCore row. See [meshcore.md](meshcore.md).
+- **MeshCore dashboard** (`/meshcore/dashboard`, module `meshcore`): attached repeaters and the MeshCore MQTT
+  feed on one screen. Charts for copies heard, packets repeated, noise floor, time sending and receiving, damaged
+  packets and temperature; packet types; a table of every attached repeater; and lists of new repeaters, new
+  nodes, latest packets, stations and repeater events. Pick 24 hours, 7 days or 30 days, and whether "new" means
+  new to your stations or to every network HopWatch follows. **Full screen** fits it to a TV with no scrolling, at
+  1080p or 4K; a screen that starts by itself can open `/meshcore/dashboard?embed=1` (add `&hours=168` or
+  `&scope=all`). It updates every 30 seconds and says so when it cannot.
 - **MeshCore links** (`/meshcore/links`, module `meshcore`): for each station, the radios it hears, how
   strong they are, how many packets came from each, and whether the link got better or worse over the
   last week. Each link has its own charts, and is compared with what terrain and the Earth's curve predict

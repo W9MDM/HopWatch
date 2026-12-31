@@ -571,7 +571,7 @@ follow-up commits.
 | `meshcore.repeaters.poll_seconds` | `60` | How often each attached repeater is asked how it is doing (30 to 3600). |
 | `meshcore.repeaters.down_after` | `3` | Failed checks in a row before a repeater counts as not answering, which is also when the alert goes out (1 to 60). |
 | `meshcore.repeaters.alerts` | `true` | Alert when a repeater stops answering, comes back, reboots, or refuses its token. Goes to the operational alert targets (`alerts.ops`, falling back to `alerts.delivery`), never over a mesh. |
-| `meshcore.repeaters.history_days` | `90` | How long to keep the per-check history behind the charts (1 to 1095). Repeater events follow `retention.event_history_days`. |
+| `meshcore.repeaters.history_days` | `90` | How long to keep the per-check history behind the charts, and the reports stations send over MQTT (1 to 1095). Repeater events follow `retention.event_history_days`. |
 
 Attached repeaters are a list, stored in the `mc_repeater` table with the OpenHop API token encrypted
 at rest. Add them in `/admin/settings`, MeshCore row, **Attached repeaters**. They are part of the

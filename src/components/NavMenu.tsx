@@ -33,7 +33,7 @@ const GROUPS: Group[] = [
   // Everything that is only about MeshCore. The groups above are Meshtastic (the map shows both).
   // Hidden when meshcore.enabled is off, so a Meshtastic-only install sees no extra menu.
   { label: "MeshCore", network: "meshcore", items: [
-    { href: "/meshcore/repeaters", label: "Repeaters" }, { href: "/meshcore/links", label: "Links" }, { href: "/meshcore/packets", label: "Packets heard" },
+    { href: "/meshcore/dashboard", label: "Dashboard" }, { href: "/meshcore/repeaters", label: "Repeaters" }, { href: "/meshcore/links", label: "Links" }, { href: "/meshcore/packets", label: "Packets heard" },
     { href: "/corescope", label: "CoreScope" },
   ] },
   { label: "Planning", items: [
